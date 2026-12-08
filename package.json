@@ -1,0 +1,32 @@
+{
+  "name": "berebut-menolak-harta",
+  "version": "1.0.0",
+  "description": "9:16 Bean 3D Short Explainer (Daily Iman): Berebut Menolak Harta — Remotion + Three.js",
+  "main": "src/index.ts",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render:video": "npx remotion render src/index.ts BerebutMenolakHartaWithCaptions out/berebut-menolak-harta-1080x1920.mp4",
+    "build": "remotion bundle src/index.ts"
+  },
+  "keywords": [
+    "remotion",
+    "threejs",
+    "bean-3d",
+    "daily-iman",
+    "shorts",
+    "9x16"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@remotion/bundler": "^4.0.540",
+    "@remotion/cli": "^4.0.540",
+    "@remotion/renderer": "^4.0.540",
+    "@types/react": "^19.1.0",
+    "@types/three": "^0.187.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "remotion": "^4.0.540",
+    "three": "^0.187.0",
+    "typescript": "^5.8.2"
+  }
+}

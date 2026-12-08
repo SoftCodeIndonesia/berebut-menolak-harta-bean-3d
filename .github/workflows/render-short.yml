@@ -1,0 +1,176 @@
+name: Render Bean 3D 9:16 Short (Parallel Remotion + FFmpeg Audio Mux)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      chunks:
+        description: 'Jumlah runner paralel (disarankan 6-10)'
+        required: true
+        default: '8'
+        type: choice
+        options:
+          - '4'
+          - '6'
+          - '8'
+          - '10'
+      composition:
+        description: 'Komposisi Remotion yang di-render'
+        required: true
+        default: 'BerebutMenolakHartaWithCaptions'
+        type: choice
+        options:
+          - 'BerebutMenolakHartaWithCaptions'
+          - 'BerebutMenolakHartaShort'
+      output_name:
+        description: 'Nama file output MP4'
+        required: true
+        default: 'berebut-menolak-harta-1080x1920.mp4'
+        type: string
+
+jobs:
+  plan:
+    name: 1. Plan Frame Chunks
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.calc.outputs.matrix }}
+      total_frames: ${{ steps.calc.outputs.total_frames }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Calculate frame ranges from src/story.ts
+        id: calc
+        run: |
+          node -e '
+            const fs = require("fs");
+            const story = fs.readFileSync("src/story.ts", "utf8");
+            const m = story.match(/export const TOTAL\s*=\s*(\d+)/);
+            if (!m) throw new Error("TOTAL not found in src/story.ts");
+            const totalFrames = parseInt(m[1], 10);
+            const chunks = parseInt("${{ inputs.chunks || 8 }}", 10);
+            const perChunk = Math.ceil(totalFrames / chunks);
+            const list = [];
+            for (let i = 0; i < chunks; i++) {
+              const start = i * perChunk;
+              if (start >= totalFrames) break;
+              const end = Math.min(totalFrames - 1, (i + 1) * perChunk - 1);
+              list.push({ idx: String(i).padStart(2, "0"), start, end });
+            }
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify(list)}\n`);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `total_frames=${totalFrames}\n`);
+            console.log(`Total frames: ${totalFrames} across ${list.length} chunks`, list);
+          '
+
+  render-chunks:
+    name: "2. Render Chunk ${{ matrix.chunk.idx }} (${{ matrix.chunk.start }}-${{ matrix.chunk.end }})"
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        chunk: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Linux Chromium system libraries & Arabic/Latin fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
+            libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
+            libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 \
+            fonts-hosny-amiri fonts-noto-core fonts-dejavu-core fonts-noto-color-emoji || \
+          sudo apt-get install -y --no-install-recommends \
+            libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
+            libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
+            libxrandr2 libgbm1 libasound2 libpango-1.0-0 libcairo2 \
+            fonts-hosny-amiri fonts-noto-core fonts-dejavu-core fonts-noto-color-emoji
+
+      - name: Ensure Remotion headless browser
+        run: npx remotion browser ensure
+
+      - name: Render frame slice with Remotion (WebGL SwANGLE)
+        run: |
+          mkdir -p out
+          npx remotion render src/index.ts "${{ inputs.composition || 'BerebutMenolakHartaWithCaptions' }}" \
+            "out/chunk-${{ matrix.chunk.idx }}.mp4" \
+            --frames="${{ matrix.chunk.start }}-${{ matrix.chunk.end }}" \
+            --gl=swangle \
+            --codec=h264 \
+            --pixel-format=yuv420p \
+            --crf=18 \
+            --concurrency=1 \
+            --timeout=120000 \
+            --muted
+          ls -lh "out/chunk-${{ matrix.chunk.idx }}.mp4"
+
+      - name: Upload rendered chunk
+        uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk.idx }}
+          path: out/chunk-${{ matrix.chunk.idx }}.mp4
+          retention-days: 1
+
+  merge:
+    name: 3. Merge Chunks & Mux Master Audio (FFmpeg)
+    needs: render-chunks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all video chunks
+        uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          path: chunks
+          merge-multiple: true
+
+      - name: Install FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Concatenate video chunks and mux public/voiceover.mp3
+        run: |
+          mkdir -p out
+          ls -lh chunks/
+          rm -f concat.txt
+          for f in $(ls -1 chunks/chunk-*.mp4 | sort); do
+            printf "file '%s'\n" "$PWD/$f" >> concat.txt
+          done
+          cat concat.txt
+          ffmpeg -y \
+            -f concat -safe 0 -i concat.txt \
+            -i public/voiceover.mp3 \
+            -map 0:v:0 -map 1:a:0 \
+            -c:v copy \
+            -c:a aac -b:a 192k -ar 48000 -ac 2 \
+            -shortest \
+            -movflags +faststart \
+            "out/${{ inputs.output_name || 'berebut-menolak-harta-1080x1920.mp4' }}"
+          ls -lh "out/${{ inputs.output_name || 'berebut-menolak-harta-1080x1920.mp4' }}"
+          ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "out/${{ inputs.output_name || 'berebut-menolak-harta-1080x1920.mp4' }}"
+
+      - name: Upload Final MP4 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-video
+          path: out/${{ inputs.output_name || 'berebut-menolak-harta-1080x1920.mp4' }}
+          retention-days: 14
