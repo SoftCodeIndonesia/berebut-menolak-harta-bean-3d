@@ -762,6 +762,77 @@ export class BeanCharacter {
   }
 
   /**
+   * Attentive listening pose: one hand near chin/beard, gentle thoughtful head nodding.
+   */
+  public setListenNod(t: number, phase = 0) {
+    this.setIdle(t, phase);
+    this.bodyGroup.rotation.x = 0.06;
+    this.headGroup.rotation.x = 0.08 + Math.sin(t * 3.2 + phase) * 0.10;
+    this.headGroup.rotation.y = Math.sin(t * 1.4 + phase) * 0.16;
+
+    // Right hand resting thoughtfully near chin
+    this.rightShoulder.rotation.set(-1.05, -0.38, -0.22);
+    this.rightElbow.rotation.set(-1.25, 0, 0);
+    this.leftShoulder.rotation.set(-0.35, 0.2, 0.18);
+    this.leftElbow.rotation.set(-0.55, 0, 0);
+  }
+
+  /**
+   * Confused reaction when asked an unexpected question: looks sideways at partner, palms up shrug!
+   */
+  public setConfusedReact(t: number, lookSide = 1, phase = 0) {
+    this.setIdle(t, phase);
+    const w = Math.sin(t * 3.0 + phase);
+    this.bodyGroup.rotation.x = -0.05;
+    this.headGroup.rotation.y = lookSide * (0.28 + w * 0.12);
+    this.headGroup.rotation.z = -lookSide * 0.14;
+
+    this.leftShoulder.rotation.set(-0.72, 0.28, 0.48);
+    this.rightShoulder.rotation.set(-0.72, -0.28, -0.48);
+    this.leftElbow.rotation.set(-0.78, 0, 0);
+    this.rightElbow.rotation.set(-0.78, 0, 0);
+  }
+
+  /**
+   * Proud answering gesture: one hand on chest, other hand gesturing openly toward child!
+   */
+  public setProudAnswer(t: number, childSide = -1, phase = 0) {
+    this.setIdle(t, phase);
+    const w = Math.sin(t * 5.2 + phase);
+    this.bodyGroup.rotation.x = 0.06;
+    this.headGroup.rotation.x = -0.04 + Math.sin(t * 6.0 + phase) * 0.07;
+    this.headGroup.rotation.y = childSide * 0.16;
+
+    if (childSide < 0) {
+      // Right hand proudly on chest, left arm presenting child on left
+      this.rightShoulder.rotation.set(-0.85, -0.52, -0.18);
+      this.rightElbow.rotation.set(-1.18, 0, 0);
+      this.leftShoulder.rotation.set(-1.05 + w * 0.12, 0.45, 0.55);
+      this.leftElbow.rotation.set(-0.35, 0, 0);
+    } else {
+      // Left hand proudly on chest, right arm presenting child on right
+      this.leftShoulder.rotation.set(-0.85, 0.52, 0.18);
+      this.leftElbow.rotation.set(-1.18, 0, 0);
+      this.rightShoulder.rotation.set(-1.05 + w * 0.12, -0.45, -0.55);
+      this.rightElbow.rotation.set(-0.35, 0, 0);
+    }
+  }
+
+  /**
+   * Cheerful waving gesture for the children stepping forward!
+   */
+  public setCheerfulWave(t: number, phase = 0) {
+    this.setIdle(t, phase);
+    const wave = Math.sin(t * 9.5 + phase);
+    this.bodyGroup.position.y = Math.abs(Math.sin(t * 4.8 + phase)) * 0.04;
+    this.headGroup.rotation.z = wave * 0.08;
+    this.rightShoulder.rotation.set(-2.35, -0.2, -0.35 + wave * 0.28);
+    this.rightElbow.rotation.set(-0.45 + wave * 0.2, 0, 0);
+    this.leftShoulder.rotation.set(-0.25, 0.1, 0.18);
+    this.leftElbow.rotation.set(-0.35, 0, 0);
+  }
+
+  /**
    * Reaching upward toward a high bookshelf while inspecting volumes.
    */
   public setBrowseShelf(t: number, phase = 0) {

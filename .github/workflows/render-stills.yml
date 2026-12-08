@@ -41,12 +41,11 @@ jobs:
         run: |
           mkdir -p out/stills
           for pair in \
-            "01-tug:45" \
-            "02-twist:195" \
-            "03-digging:402" \
-            "04-shock:456" \
-            "05-carry:540" \
-            "06-pavilion:1080"
+            "01-arrival:945" \
+            "02-chat:1014" \
+            "03-ask:1086" \
+            "04-ans-son:1194" \
+            "05-ans-daughter:1266"
           do
             name="${pair%%:*}"
             frame="${pair##*:}"

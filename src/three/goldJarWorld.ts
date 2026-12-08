@@ -12,7 +12,10 @@ import {
   animateSpeechBubbles,
   applyFastBeatCamera,
   CameraBeat,
+  createBookshelf,
   createOilLamp,
+  createOpenBookMesh,
+  createQuillPenMesh,
   createRoundedTree,
   createScrollMesh,
   createTableWithLegs,
@@ -838,97 +841,230 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
   zoneCourtyard.add(courtSeller.root);
 
   // =========================================================================
-  // ZONE D (x = -22, z = 12): ARBITER'S RAFTERED PAVILION INTERIOR (REF 3!)
+  // ZONE D (x = -22, z = 12): REALISTIC SCHOLAR/ELDER MAJELIS HALL & GARDEN!
   // =========================================================================
   const zoneArbiter = new THREE.Group();
   zoneArbiter.position.set(-22, 0, 12);
   scene.add(zoneArbiter);
 
-  // Wooden floor planks + Ornate Crimson-Gold Medallion Carpet (Ref 3!)
-  const pavFloor = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.14, 7.2), woodMat);
+  // Wooden floor planks + Stone Entrance Threshold + Ornate Medallion Carpet
+  const pavFloor = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.14, 7.6), woodMat);
   pavFloor.position.y = 0.07;
   pavFloor.receiveShadow = true;
   zoneArbiter.add(pavFloor);
+
+  // Outdoor stone stepping path leading into the Majelis entrance (z = 4.0 to 7.2) & out the back garden (z = -4.2 to -11)
+  const flagstoneMat = new THREE.MeshStandardMaterial({ color: 0x7c7265, roughness: 0.9 });
+  for (let pz = 4.2; pz <= 6.8; pz += 0.85) {
+    const stone = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.08, 8), flagstoneMat);
+    stone.position.set((Math.round(pz) % 2 === 0 ? -0.18 : 0.18), 0.04, pz);
+    stone.receiveShadow = true;
+    zoneArbiter.add(stone);
+  }
+  for (let pz = -4.4; pz >= -10.5; pz -= 1.05) {
+    const stone = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.48, 0.08, 8), flagstoneMat);
+    stone.position.set((Math.round(pz) % 2 === 0 ? 0.16 : -0.16), 0.04, pz);
+    stone.receiveShadow = true;
+    zoneArbiter.add(stone);
+  }
 
   const pavCarpet = new THREE.Mesh(
     new THREE.PlaneGeometry(5.6, 4.4),
     new THREE.MeshStandardMaterial({ map: createOrnateMedallionCarpetTexture(), roughness: 0.85 })
   );
   pavCarpet.rotation.x = -Math.PI / 2;
-  pavCarpet.position.set(0, 0.155, 0.55);
+  pavCarpet.position.set(0, 0.155, 0.45);
   pavCarpet.receiveShadow = true;
   zoneArbiter.add(pavCarpet);
 
-  // Pitched Canvas Tent/Pavilion Walls + Visible Wooden Rafters (Ref 3 signature look!)
-  const canvasWallMat = new THREE.MeshStandardMaterial({
-    color: 0xc9c2b8,
+  // Realistic Sandstone Brick Side & Rear Walls + Timber Pillars + Pitched Rafter Ceiling
+  const hallWallMat = new THREE.MeshStandardMaterial({
+    map: createSandstoneBrickTexture(4, 2),
+    color: 0xc9b08e,
+    roughness: 0.86,
+  });
+  const ceilingCanvasMat = new THREE.MeshStandardMaterial({
+    color: 0xd4c7b4,
     roughness: 0.88,
     side: THREE.DoubleSide,
   });
-  const rafterMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.78 });
+  const rafterMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.78 });
+  const glowingWinMat = new THREE.MeshStandardMaterial({
+    map: createLatticeWindowTexture(),
+    emissive: 0xd97706,
+    emissiveIntensity: 0.55,
+    roughness: 0.6,
+  });
 
-  // Left & Right side walls + pitched roof slopes
   for (const side of [-1, 1]) {
-    const sideWall = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 2.7), canvasWallMat);
-    sideWall.position.set(side * 4.2, 1.45, 0);
-    sideWall.rotation.y = side * -Math.PI / 2;
+    // Solid sandstone brick side walls
+    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.85, 7.6), hallWallMat);
+    sideWall.position.set(side * 4.35, 1.5, 0);
+    sideWall.receiveShadow = true;
     zoneArbiter.add(sideWall);
 
-    const roofSlope = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 4.6), canvasWallMat);
-    roofSlope.position.set(side * 2.15, 3.65, 0);
+    // Warm glowing lattice window on each side wall
+    const sideWin = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.25), glowingWinMat);
+    sideWin.position.set(side * 4.21, 1.85, 0.4);
+    sideWin.rotation.y = side * -Math.PI / 2;
+    zoneArbiter.add(sideWin);
+
+    // Timber structural columns along walls
+    for (const cz of [-3.4, 0.0, 3.4]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.95, 0.24), rafterMat);
+      col.position.set(side * 4.15, 1.55, cz);
+      addEdgeLines(col, 0x1e130c, 0.4);
+      zoneArbiter.add(col);
+    }
+
+    // Pitched ceiling + visible wooden roof rafters
+    const roofSlope = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 4.7), ceilingCanvasMat);
+    roofSlope.position.set(side * 2.18, 3.72, 0);
     roofSlope.rotation.y = side * -Math.PI / 2;
     roofSlope.rotation.x = side * 0.44;
     zoneArbiter.add(roofSlope);
 
-    // Visible wooden roof rafters spaced every 1.4m (Ref 3!)
-    for (let rz = -2.8; rz <= 2.81; rz += 1.4) {
-      const rafter = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 4.65, 8), rafterMat);
-      rafter.position.set(side * 2.1, 3.58, rz);
+    for (let rz = -3.0; rz <= 3.01; rz += 1.5) {
+      const rafter = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4.75, 8), rafterMat);
+      rafter.position.set(side * 2.15, 3.65, rz);
       rafter.rotation.z = side * 1.13;
       zoneArbiter.add(rafter);
     }
   }
-  // Center wooden ridge beam along ceiling apex
-  const ridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 7.4), rafterMat);
-  ridgeBeam.position.set(0, 4.55, 0);
+  const ridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 7.8), rafterMat);
+  ridgeBeam.position.set(0, 4.62, 0);
   zoneArbiter.add(ridgeBeam);
 
-  // Rear wall with OPEN DOORWAY showing twilight sky & distant hills outside (Ref 3!)
-  const backLeftWall = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.6, 0.18), canvasWallMat);
-  backLeftWall.position.set(-2.8, 1.85, -3.5);
+  // Rear sandstone wall with WIDE ARCHED DOORWAY framing the moonlit garden!
+  const backLeftWall = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.6, 0.26), hallWallMat);
+  backLeftWall.position.set(-2.95, 1.85, -3.65);
   zoneArbiter.add(backLeftWall);
-  const backRightWall = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.6, 0.18), canvasWallMat);
-  backRightWall.position.set(2.8, 1.85, -3.5);
+  const backRightWall = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.6, 0.26), hallWallMat);
+  backRightWall.position.set(2.95, 1.85, -3.65);
   zoneArbiter.add(backRightWall);
-  const backHeader = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.5, 0.18), canvasWallMat);
-  backHeader.position.set(0, 3.75, -3.5);
+  const backHeader = new THREE.Mesh(new THREE.BoxGeometry(3.1, 1.45, 0.26), hallWallMat);
+  backHeader.position.set(0, 3.75, -3.65);
   zoneArbiter.add(backHeader);
 
-  // Decorative wooden doorway frame + hanging plaque (Ref 3!)
-  const doorPlaque = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.42, 0.08), woodMat);
-  doorPlaque.position.set(0, 3.15, -3.38);
-  addEdgeLines(doorPlaque, 0x1e130c, 0.5);
-  zoneArbiter.add(doorPlaque);
+  // Timber doorway arch frame & carved lintel beam
+  const doorLintel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.22, 0.34), rafterMat);
+  doorLintel.position.set(0, 3.08, -3.62);
+  addEdgeLines(doorLintel, 0x1e130c, 0.45);
+  zoneArbiter.add(doorLintel);
+  for (const side of [-1, 1]) {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.1, 0.34), rafterMat);
+    jamb.position.set(side * 1.56, 1.55, -3.62);
+    zoneArbiter.add(jamb);
+  }
 
-  // Glowing Charcoal Brazier on left (Ref 3 left corner!) + Interior warm lighting
+  // Real Lived-In Furnishings: Bookshelves, Cushions, Writing Desk, Brazier, Hanging Lantern, Tea Set!
+  const leftShelf = createBookshelf(1.6, woodMat, 31, false).group;
+  leftShelf.position.set(-3.15, 0.14, -3.15);
+  zoneArbiter.add(leftShelf);
+
+  const rightShelf = createBookshelf(1.6, woodMat, 47, false).group;
+  rightShelf.position.set(3.15, 0.14, -3.15);
+  zoneArbiter.add(rightShelf);
+
+  // Floor Majelis Cushions (bantal duduk) behind Arbiter & along sides
+  const cushionMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.85 });
+  const cushionTrimMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.55 });
+  for (const [cx, cz, ry] of [
+    [0, -1.55, 0],
+    [-2.15, -0.45, 0.45],
+    [2.15, -0.45, -0.45],
+  ] as Array<[number, number, number]>) {
+    const cGrp = new THREE.Group();
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.22, 0.52), cushionMat);
+    pillow.position.y = 0.11;
+    addInkOutline(pillow, 1.04);
+    cGrp.add(pillow);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.06, 0.54), cushionTrimMat);
+    band.position.y = 0.11;
+    cGrp.add(band);
+    cGrp.position.set(cx, 0.14, cz);
+    cGrp.rotation.y = ry;
+    zoneArbiter.add(cGrp);
+  }
+
+  // Scholar's side writing table with open book & quill on right
+  const sideDesk = createTableWithLegs(1.15, 0.62, 0.65, woodMat);
+  sideDesk.position.set(3.15, 0.14, -1.25);
+  sideDesk.rotation.y = -Math.PI / 2;
+  zoneArbiter.add(sideDesk);
+  const deskBook = createOpenBookMesh(0x7c2d12);
+  deskBook.position.set(3.15, 0.77, -1.25);
+  deskBook.rotation.y = -Math.PI / 2;
+  zoneArbiter.add(deskBook);
+  const deskQuill = createQuillPenMesh();
+  deskQuill.position.set(3.1, 0.82, -1.0);
+  zoneArbiter.add(deskQuill);
+
+  // Glowing Charcoal Brazier on left + Warm Overhead Hanging Brass Lantern
   const brazier = createGlowingBrazier();
-  brazier.group.position.set(-2.45, 0.14, 0.95);
+  brazier.group.position.set(-2.65, 0.14, 0.95);
   zoneArbiter.add(brazier.group);
 
-  const pavFillLight = new THREE.PointLight(0xffd296, 2.4, 12.0, 1.4);
-  pavFillLight.position.set(0.5, 3.4, 1.2);
+  const hangChain = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.018, 0.018, 1.15, 8),
+    new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.4 })
+  );
+  hangChain.position.set(0, 3.98, 0.15);
+  zoneArbiter.add(hangChain);
+  const hangLantern = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.12, 0.34, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0xfde047,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.35,
+      roughness: 0.3,
+    })
+  );
+  hangLantern.position.set(0, 3.28, 0.15);
+  addInkOutline(hangLantern, 1.06);
+  zoneArbiter.add(hangLantern);
+
+  const pavFillLight = new THREE.PointLight(0xffcf87, 3.0, 14.0, 1.35);
+  pavFillLight.position.set(0, 3.1, 0.5);
   zoneArbiter.add(pavFillLight);
 
-  // Wooden chest & scroll stack on right side (Ref 3 interior dressing)
-  const sideChest = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.65, 0.65), woodMat);
-  sideChest.position.set(2.85, 0.46, -1.85);
-  addEdgeLines(sideChest, 0x1e130c, 0.5);
-  zoneArbiter.add(sideChest);
+  // Real Moonlit Garden & Village Depth Visible Through Rear Archway!
+  const gardenLampL = createOilLamp(81);
+  gardenLampL.group.position.set(-1.35, 0.0, -5.8);
+  zoneArbiter.add(gardenLampL.group);
+  const gardenLampR = createOilLamp(82);
+  gardenLampR.group.position.set(1.35, 0.0, -5.8);
+  zoneArbiter.add(gardenLampR.group);
+  const gardenTreeL = createRoundedTree(3.5, 0x36522b);
+  gardenTreeL.position.set(-3.4, 0, -7.8);
+  zoneArbiter.add(gardenTreeL);
+  const gardenTreeR = createRoundedTree(3.8, 0x36522b);
+  gardenTreeR.position.set(3.2, 0, -8.4);
+  zoneArbiter.add(gardenTreeR);
+  const gardenFence = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.1, 0.1), woodMat);
+  gardenFence.position.set(0, 0.65, -9.8);
+  zoneArbiter.add(gardenFence);
+  const distantHouse = createSandstoneHouse(4.6, 3.4, 3.2, 0x7e6d5a);
+  distantHouse.position.set(-3.8, 0, -18.5);
+  zoneArbiter.add(distantHouse);
 
-  // Center low table + Gold Jar
-  const pavTable = createTableWithLegs(1.25, 0.52, 0.85, woodMat);
+  // Center low Majelis table + Brass Tea Set + Gold Jar
+  const pavTable = createTableWithLegs(1.35, 0.52, 0.88, woodMat);
   pavTable.position.set(0, 0.14, 0.35);
   zoneArbiter.add(pavTable);
+
+  // Brass teapot & 2 small tea cups on the table corner for lived-in hospitality!
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.78 });
+  const teapot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), brassMat);
+  teapot.scale.set(1, 1.15, 1);
+  teapot.position.set(-0.46, 0.76, 0.15);
+  addInkOutline(teapot, 1.06);
+  zoneArbiter.add(teapot);
+  for (const [tx, tz] of [[-0.42, 0.42], [0.46, 0.42]]) {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.036, 0.075, 12), brassMat);
+    cup.position.set(tx, 0.70, tz);
+    zoneArbiter.add(cup);
+  }
 
   const pavJar = createGoldJarProp(0.95, true);
   pavJar.group.position.set(0, 0.66, 0.35);
@@ -944,6 +1080,12 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
   pavBuyer.root.position.set(-1.32, 0.14, 0.45);
   pavBuyer.root.rotation.y = Math.PI * 0.38;
   zoneArbiter.add(pavBuyer.root);
+
+  // Carry jar ATTACHED DIRECTLY to pavBuyer.chestPropGroup while hurrying to Arbiter (30.4-32.8s)!
+  const pavCarryJar = createGoldJarProp(0.84, true);
+  pavCarryJar.group.position.set(0, -0.34, 0.08);
+  pavCarryJar.group.visible = false;
+  pavBuyer.chestPropGroup.add(pavCarryJar.group);
 
   const pavSeller = new BeanCharacter({ armor: 'enemyGreen', headgear: 'turban', expression: 'worried' });
   pavSeller.root.position.set(1.32, 0.14, 0.45);
@@ -1103,11 +1245,11 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
   scene.add(bArbiterAsk);
 
   const bHasSon = createSpeechBubbleSprite('AKU PUNYA', 'ANAK LAKI-LAKI!', '#1D4ED8', 'left');
-  bHasSon.position.set(-22.38, 2.55, 12.45);
+  bHasSon.position.set(-23.1, 2.22, 12.45);
   scene.add(bHasSon);
 
   const bHasDaughter = createSpeechBubbleSprite('AKU PUNYA', 'ANAK PEREMPUAN!', '#15803D', 'right');
-  bHasDaughter.position.set(-21.62, 2.02, 12.45);
+  bHasDaughter.position.set(-20.9, 2.22, 12.45);
   scene.add(bHasDaughter);
 
   const bSol1 = createSpeechBubbleSprite('1. NIKAHKAN', 'ANAK KALIAN!', '#B45309', 'center');
@@ -1212,36 +1354,56 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
       lookStart: [0.45, 1.2, 11.25],
       lookEnd: [0.25, 1.2, 11.25],
     },
-    // Beat 8 (30.4-34.7s): Enter Arbiter's Raftered Pavilion Interior (Ref 3 framing!)
+    // Beat 8a (30.4-32.8s): Both hurrying fast together along stone path into the Majelis Hall!
     {
       start: 30.4,
+      end: 32.8,
+      transDur: 0.72,
+      arcLiftY: 1.3,
+      posStart: [-22.0, 2.15, 20.6],
+      posEnd: [-22.0, 2.05, 18.0],
+      lookStart: [-22.0, 1.15, 15.2],
+      lookEnd: [-22.0, 1.2, 12.2],
+    },
+    // Beat 8b (32.8-34.7s): Arrived inside realistic Majelis Hall — animated conversation!
+    {
+      start: 32.8,
       end: 34.7,
-      transDur: 0.82,
-      arcLiftY: 1.2,
-      posStart: [-22.0, 2.15, 17.9],
-      posEnd: [-22.0, 2.05, 17.5],
-      lookStart: [-22.0, 1.25, 11.8],
-      lookEnd: [-22.0, 1.25, 11.8],
+      transDur: 0.55,
+      posStart: [-22.0, 2.02, 17.6],
+      posEnd: [-22.0, 1.98, 17.2],
+      lookStart: [-22.0, 1.24, 11.7],
+      lookEnd: [-22.0, 1.24, 11.7],
     },
     // Beat 9 (34.7-38.7s): Arbiter leans forward asking "Apakah kalian memiliki anak?"
     {
       start: 34.7,
       end: 38.7,
-      transDur: 0.6,
-      posStart: [-22.0, 1.92, 16.1],
-      posEnd: [-22.0, 1.88, 15.8],
-      lookStart: [-22.0, 1.26, 11.15],
-      lookEnd: [-22.0, 1.26, 11.15],
+      transDur: 0.58,
+      posStart: [-22.0, 1.94, 16.5],
+      posEnd: [-22.0, 1.9, 16.2],
+      lookStart: [-22.0, 1.26, 11.2],
+      lookEnd: [-22.0, 1.26, 11.2],
     },
-    // Beat 10 (38.7-43.4s): Wide pavilion framing Son (left) & Daughter (right)
+    // Beat 10a (38.7-41.0s): Pan left to Buyer proudly answering "Aku punya anak laki-laki!"
     {
       start: 38.7,
+      end: 41.0,
+      transDur: 0.52,
+      posStart: [-22.8, 2.05, 17.6],
+      posEnd: [-22.9, 2.02, 17.4],
+      lookStart: [-23.1, 1.2, 12.4],
+      lookEnd: [-23.1, 1.2, 12.4],
+    },
+    // Beat 10b (41.0-43.4s): Pan right to Seller proudly answering "Aku punya anak perempuan!"
+    {
+      start: 41.0,
       end: 43.4,
-      transDur: 0.62,
-      posStart: [-22.0, 2.15, 18.6],
-      posEnd: [-22.0, 2.12, 18.4],
-      lookStart: [-22.0, 1.2, 12.45],
-      lookEnd: [-22.0, 1.2, 12.45],
+      transDur: 0.52,
+      posStart: [-21.2, 2.05, 17.6],
+      posEnd: [-21.1, 2.02, 17.4],
+      lookStart: [-20.9, 1.2, 12.4],
+      lookEnd: [-20.9, 1.2, 12.4],
     },
     // Beat 11 (43.4-46.6s): Solution Step 1 — Nikahkan anak mereka
     {
@@ -1466,58 +1628,143 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
     }
 
     // -----------------------------------------------------------------------
-    // 5. ZONE D (30.4-51.4s): Arbiter's Raftered Pavilion + Active Q&A + 3 Steps
+    // 5. ZONE D (30.4-51.4s): Fast Arrival Together → Conversation → Q&A → 3 Steps
     // -----------------------------------------------------------------------
-    const showKids = t >= 38.7;
-    son.root.visible = showKids;
-    daughter.root.visible = showKids;
+    gardenLampL.update(t);
+    gardenLampR.update(t);
+    const showSon = t >= 38.7;
+    const showDaughter = t >= 41.0;
+    son.root.visible = showSon;
+    daughter.root.visible = showDaughter;
     handCharityPouch.visible = false;
+    pavCarryJar.group.visible = false;
+    pavJar.group.visible = true;
 
-    if (t < 34.8) {
-      // Both men pleading earnestly to the Wise Arbiter
-      arbiter.setExpression('focused');
+    if (t < 32.8) {
+      // FAST WALKING ARRIVAL TOGETHER into the Majelis Hall!
+      const walkU = THREE.MathUtils.clamp((t - 30.4) / 2.35, 0, 1);
+      pavCarryJar.group.visible = true;
+      pavJar.group.visible = false;
+
+      // Both hurry side-by-side from stone path (z = 4.5) into hall (z = 0.45)
+      pavBuyer.root.position.set(
+        THREE.MathUtils.lerp(-0.78, -1.25, walkU),
+        0.14,
+        THREE.MathUtils.lerp(4.55, 0.48, walkU)
+      );
+      pavSeller.root.position.set(
+        THREE.MathUtils.lerp(0.78, 1.25, walkU),
+        0.14,
+        THREE.MathUtils.lerp(4.55, 0.48, walkU)
+      );
+      pavBuyer.root.rotation.y = Math.PI - 0.15;
+      pavSeller.root.rotation.y = Math.PI + 0.15;
+
+      pavBuyer.setExpression('focused');
+      pavBuyer.setCarryStride(t, 0.0, 9.4);
+      pavSeller.setExpression('worried');
+      pavSeller.setWalk(t, 9.8);
+      pavSeller.bodyGroup.rotation.x = 0.18;
+
+      // Arbiter welcomes them warmly
+      arbiter.root.rotation.y = 0;
+      arbiter.setExpression('smugCalm');
       arbiter.setIdle(t, 0.2);
+    } else if (t < 34.8) {
+      // ARRIVED! Active back-and-forth conversation gesturing around the Gold Jar!
+      pavBuyer.root.position.set(-1.25, 0.14, 0.48);
+      pavSeller.root.position.set(1.25, 0.14, 0.48);
+      pavBuyer.root.rotation.y = Math.PI * 0.56;
+      pavSeller.root.rotation.y = -Math.PI * 0.56;
+
+      arbiter.root.rotation.y = 0;
+      arbiter.setExpression('focused');
+      arbiter.setListenNod(t, 0.0);
+
       pavBuyer.setExpression('talking');
       pavBuyer.setTalk(t, 0.0);
-      pavSeller.setExpression('sweatPanic');
-      pavSeller.setRefusePush(t, 1.2);
+      pavSeller.setExpression('worried');
+      pavSeller.setExplain(t, 1.2);
     } else if (t < 38.7) {
-      // Arbiter asks "Apakah kalian memiliki anak?" -> both men freeze in surprise!
-      arbiter.setExpression('smugCalm');
-      arbiter.setAskQuestion(t, 0.0);
-      pavBuyer.setExpression('confused');
-      pavBuyer.setInspectLean(t, 0.3);
-      pavSeller.setExpression('confused');
-      pavSeller.setInspectLean(t, 1.1);
-    } else if (t < 43.4) {
-      // Answering proudly & pointing to Son (left) and Daughter (right)
-      arbiter.setExpression('happySmile');
-      arbiter.setIdle(t, 0.0);
-      pavBuyer.setExpression('happySmile');
-      pavBuyer.setPoint(t, -1, 0.2);
-      pavSeller.setExpression('happySmile');
-      pavSeller.setPoint(t, 1, 1.0);
+      // Arbiter leans forward asking "Apakah kalian memiliki anak?"
+      // Both Buyer & Seller look at each other in puzzlement with palms-up shrug!
+      pavBuyer.root.position.set(-1.25, 0.14, 0.48);
+      pavSeller.root.position.set(1.25, 0.14, 0.48);
+      pavBuyer.root.rotation.y = Math.PI * 0.34;
+      pavSeller.root.rotation.y = -Math.PI * 0.34;
 
-      const kidPop = springOut(t, 38.8, 0.45);
-      son.root.scale.setScalar(0.82 * Math.max(0.01, kidPop));
-      daughter.root.scale.setScalar(0.8 * Math.max(0.01, kidPop));
+      arbiter.root.rotation.y = 0;
+      arbiter.setExpression('talking');
+      arbiter.setAskQuestion(t, 0.0);
+
+      pavBuyer.setExpression('confused');
+      pavBuyer.setConfusedReact(t, 1, 0.0);
+      pavSeller.setExpression('confused');
+      pavSeller.setConfusedReact(t, -1, 0.8);
+    } else if (t < 41.0) {
+      // Answer 1: Buyer proudly answers "Aku punya anak laki-laki!" (hand on chest + presenting son!)
+      pavBuyer.root.position.set(-1.25, 0.14, 0.48);
+      pavSeller.root.position.set(1.25, 0.14, 0.48);
+      pavBuyer.root.rotation.y = Math.PI * 0.22;
+      pavSeller.root.rotation.y = -Math.PI * 0.35;
+
+      arbiter.root.rotation.y = -0.35;
+      arbiter.setExpression('happySmile');
+      arbiter.setListenNod(t, 0.2);
+
+      pavBuyer.setExpression('happySmile');
+      pavBuyer.setProudAnswer(t, -1, 0.0);
+      pavSeller.setExpression('neutral');
+      pavSeller.setIdle(t, 0.5);
+
+      const sonPop = springOut(t, 38.75, 0.45);
+      son.root.scale.setScalar(0.82 * Math.max(0.01, sonPop));
+      son.root.position.set(-2.08, 0.14, 0.95);
+      son.root.rotation.y = 0.22;
+      son.setCheerfulWave(t, 0.0);
+    } else if (t < 43.4) {
+      // Answer 2: Seller proudly answers "Aku punya anak perempuan!" (hand on chest + presenting daughter!)
+      pavBuyer.root.position.set(-1.25, 0.14, 0.48);
+      pavSeller.root.position.set(1.25, 0.14, 0.48);
+      pavBuyer.root.rotation.y = Math.PI * 0.35;
+      pavSeller.root.rotation.y = -Math.PI * 0.22;
+
+      arbiter.root.rotation.y = 0.35;
+      arbiter.setExpression('happySmile');
+      arbiter.setListenNod(t, 0.8);
+
+      pavBuyer.setExpression('happySmile');
+      pavBuyer.setIdle(t, 0.2);
+      pavSeller.setExpression('happySmile');
+      pavSeller.setProudAnswer(t, 1, 0.0);
+
+      son.root.scale.setScalar(0.82);
+      son.root.position.set(-2.08, 0.14, 0.95);
       son.setIdle(t, 0.4);
-      daughter.setIdle(t, 1.5);
-      son.root.position.set(-2.05, 0.14, 0.95);
-      daughter.root.position.set(2.05, 0.14, 0.95);
+
+      const daughterPop = springOut(t, 41.05, 0.45);
+      daughter.root.scale.setScalar(0.8 * Math.max(0.01, daughterPop));
+      daughter.root.position.set(2.08, 0.14, 0.95);
+      daughter.root.rotation.y = -0.22;
+      daughter.setCheerfulWave(t, 0.5);
     } else if (t < 46.6) {
       // Step 1: Nikahkan anak mereka!
+      arbiter.root.rotation.y = 0;
       arbiter.setExpression('happySmile');
       arbiter.setExplain(t, 0.4);
       const marryU = THREE.MathUtils.clamp((t - 43.5) / 1.4, 0, 1);
       const archPop = springOut(t, 43.8, 0.5);
       weddingArch.scale.setScalar(Math.max(0.001, archPop));
-      son.root.position.set(THREE.MathUtils.lerp(-2.05, -0.5, marryU), 0.14, THREE.MathUtils.lerp(0.95, 1.35, marryU));
-      daughter.root.position.set(THREE.MathUtils.lerp(2.05, 0.5, marryU), 0.14, THREE.MathUtils.lerp(0.95, 1.35, marryU));
+      son.root.scale.setScalar(0.82);
+      daughter.root.scale.setScalar(0.8);
+      son.root.position.set(THREE.MathUtils.lerp(-2.08, -0.5, marryU), 0.14, THREE.MathUtils.lerp(0.95, 1.35, marryU));
+      daughter.root.position.set(THREE.MathUtils.lerp(2.08, 0.5, marryU), 0.14, THREE.MathUtils.lerp(0.95, 1.35, marryU));
       son.root.rotation.y = 0.5;
       daughter.root.rotation.y = -0.5;
       son.setHandOver(t, 0.2);
       daughter.setHandOver(t, 1.0);
+      pavBuyer.root.position.set(-1.32, 0.14, 0.45);
+      pavSeller.root.position.set(1.32, 0.14, 0.45);
       pavBuyer.setIdle(t, 0.2);
       pavSeller.setIdle(t, 1.1);
     } else if (t < 49.1) {
