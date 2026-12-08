@@ -620,6 +620,148 @@ export class BeanCharacter {
   }
 
   /**
+   * Energetic tug-of-war / fighting over treasure pose (pulling backward with braced knees).
+   */
+  public setTugOfWar(t: number, phase = 0) {
+    const tug = Math.sin(t * 9.5 + phase);
+    this.bodyGroup.position.y = -0.06 + Math.abs(tug) * 0.03;
+    this.bodyGroup.rotation.x = -0.24 - tug * 0.12;
+    this.bodyGroup.rotation.z = Math.cos(t * 4.5 + phase) * 0.06;
+    this.headGroup.rotation.x = 0.16;
+    this.headGroup.rotation.y = tug * 0.14;
+
+    this.leftHip.rotation.set(-0.32, 0, 0);
+    this.rightHip.rotation.set(0.28, 0, 0);
+    this.leftKnee.rotation.set(0.45, 0, 0);
+    this.rightKnee.rotation.set(0.32, 0, 0);
+
+    // Both arms reaching forward yanking back and forth
+    this.leftShoulder.rotation.set(-1.35 + tug * 0.22, 0.25, 0.1);
+    this.rightShoulder.rotation.set(-1.35 + tug * 0.22, -0.25, -0.1);
+    this.leftElbow.rotation.set(-0.35 - tug * 0.2, 0, 0);
+    this.rightElbow.rotation.set(-0.35 - tug * 0.2, 0, 0);
+  }
+
+  /**
+   * Expressive digging pose: lifts shovel high and plunges down into earth pit!
+   */
+  public setDigAction(t: number, phase = 0) {
+    const cycle = ((t * 1.45 + phase) % 1 + 1) % 1;
+    // 0..0.45 lift up, 0.45..0.68 fast plunge down, 0.68..1.0 recover
+    let strike = 0;
+    if (cycle < 0.45) {
+      strike = -Math.sin((cycle / 0.45) * (Math.PI / 2)); // -1 (raised high)
+    } else if (cycle < 0.68) {
+      const u = (cycle - 0.45) / 0.23;
+      strike = -1 + 2 * (u * u); // fast downward strike to +1
+    } else {
+      const u = (cycle - 0.68) / 0.32;
+      strike = 1 - u; // return to 0
+    }
+
+    this.bodyGroup.position.y = -0.05 - Math.max(0, strike) * 0.08;
+    this.bodyGroup.rotation.x = 0.16 + strike * 0.24;
+    this.bodyGroup.rotation.z = 0;
+    this.headGroup.rotation.x = 0.22 + strike * 0.14;
+    this.headGroup.rotation.y = 0;
+
+    this.leftHip.rotation.set(-0.22, 0, 0);
+    this.rightHip.rotation.set(0.24, 0, 0);
+    this.leftKnee.rotation.set(0.38, 0, 0);
+    this.rightKnee.rotation.set(0.34, 0, 0);
+
+    this.rightShoulder.rotation.set(-1.15 + strike * 0.85, -0.18, -0.1);
+    this.rightElbow.rotation.set(-0.42 + strike * 0.25, 0, 0);
+    this.leftShoulder.rotation.set(-0.95 + strike * 0.55, 0.26, 0.12);
+    this.leftElbow.rotation.set(-0.55, 0, 0);
+  }
+
+  /**
+   * Dramatic shock recoil (Reference 2 & 3 style: leans back, knees bend, hands fly up!).
+   */
+  public setShockRecoil(t: number, phase = 0) {
+    const tremble = Math.sin(t * 24 + phase) * 0.025;
+    this.bodyGroup.position.y = -0.07;
+    this.bodyGroup.rotation.x = -0.22;
+    this.bodyGroup.rotation.z = tremble;
+    this.headGroup.rotation.x = -0.12;
+    this.headGroup.rotation.y = Math.sin(t * 8 + phase) * 0.12;
+    this.headGroup.rotation.z = tremble * 1.4;
+
+    this.leftHip.rotation.set(-0.34, 0, 0);
+    this.rightHip.rotation.set(-0.26, 0, 0);
+    this.leftKnee.rotation.set(0.55, 0, 0);
+    this.rightKnee.rotation.set(0.48, 0, 0);
+
+    this.leftShoulder.rotation.set(-1.65, 0.35, 0.55);
+    this.rightShoulder.rotation.set(-1.65, -0.35, -0.55);
+    this.leftElbow.rotation.set(-0.95, 0, 0);
+    this.rightElbow.rotation.set(-0.95, 0, 0);
+  }
+
+  /**
+   * Active refusal push: shakes head "NO!", leans back, pushes both palms outward!
+   */
+  public setRefusePush(t: number, phase = 0) {
+    const push = Math.sin(t * 5.2 + phase);
+    this.bodyGroup.position.y = -0.05;
+    this.bodyGroup.rotation.x = -0.16 - push * 0.06;
+    this.bodyGroup.rotation.z = Math.sin(t * 4.0 + phase) * 0.04;
+    this.headGroup.rotation.y = Math.sin(t * 10.5 + phase) * 0.32;
+    this.headGroup.rotation.x = -0.04;
+
+    this.leftHip.rotation.set(-0.24, 0, 0);
+    this.rightHip.rotation.set(-0.18, 0, 0);
+    this.leftKnee.rotation.set(0.38, 0, 0);
+    this.rightKnee.rotation.set(0.32, 0, 0);
+
+    this.leftShoulder.rotation.set(-1.32 + push * 0.22, 0.18, 0.25);
+    this.rightShoulder.rotation.set(-1.32 + push * 0.22, -0.18, -0.25);
+    this.leftElbow.rotation.set(-0.28 - push * 0.18, 0, 0);
+    this.rightElbow.rotation.set(-0.28 - push * 0.18, 0, 0);
+  }
+
+  /**
+   * Reference 1 energetic determined stride while cradling a heavy prop in chestPropGroup!
+   */
+  public setCarryStride(t: number, phase = 0, speed = 7.2) {
+    const s = Math.sin(t * speed + phase);
+    const c = Math.cos(t * speed + phase);
+    this.bodyGroup.position.y = Math.abs(c) * 0.055;
+    this.bodyGroup.rotation.x = 0.16;
+    this.bodyGroup.rotation.z = s * 0.045;
+    this.headGroup.rotation.y = Math.sin(t * 2.2 + phase) * 0.08;
+    this.headGroup.rotation.x = -0.06;
+
+    this.leftHip.rotation.set(s * 0.62, 0, 0);
+    this.rightHip.rotation.set(-s * 0.62, 0, 0);
+    this.leftKnee.rotation.set(Math.max(0, -c) * 0.68, 0, 0);
+    this.rightKnee.rotation.set(Math.max(0, c) * 0.68, 0, 0);
+
+    // Arms firmly hugging chestPropGroup
+    this.leftShoulder.rotation.set(-0.92, 0.42, 0.12);
+    this.rightShoulder.rotation.set(-0.92, -0.42, -0.12);
+    this.leftElbow.rotation.set(-0.88, 0, 0);
+    this.rightElbow.rotation.set(-0.88, 0, 0);
+  }
+
+  /**
+   * Wise arbiter inquisitive question pose: head tilted, leaning gently, one hand raised palm-up!
+   */
+  public setAskQuestion(t: number, phase = 0) {
+    this.setIdle(t, phase);
+    const w = Math.sin(t * 3.8 + phase);
+    this.bodyGroup.rotation.x = 0.08;
+    this.headGroup.rotation.z = 0.13 + w * 0.04;
+    this.headGroup.rotation.y = Math.sin(t * 1.9 + phase) * 0.18;
+
+    this.rightShoulder.rotation.set(-1.18 + w * 0.14, -0.32, -0.42);
+    this.rightElbow.rotation.set(-0.55, 0, 0);
+    this.leftShoulder.rotation.set(-0.55, 0.35, 0.22);
+    this.leftElbow.rotation.set(-0.95, 0, 0);
+  }
+
+  /**
    * Reaching upward toward a high bookshelf while inspecting volumes.
    */
   public setBrowseShelf(t: number, phase = 0) {

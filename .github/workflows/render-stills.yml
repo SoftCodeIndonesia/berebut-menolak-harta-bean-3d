@@ -1,0 +1,68 @@
+name: Render Preview Stills (GitHub Actions)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  stills:
+    name: Render 6 Key Preview Stills (WebGL SwANGLE)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Linux Chromium system libraries & Arabic/Latin fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
+            libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
+            libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 \
+            fonts-hosny-amiri fonts-noto-core fonts-dejavu-core fonts-noto-color-emoji || \
+          sudo apt-get install -y --no-install-recommends \
+            libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
+            libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \
+            libxrandr2 libgbm1 libasound2 libpango-1.0-0 libcairo2 \
+            fonts-hosny-amiri fonts-noto-core fonts-dejavu-core fonts-noto-color-emoji
+
+      - name: Ensure Remotion headless browser
+        run: npx remotion browser ensure
+
+      - name: Render 6 preview stills
+        run: |
+          mkdir -p out/stills
+          for pair in \
+            "01-tug:45" \
+            "02-twist:195" \
+            "03-digging:402" \
+            "04-shock:456" \
+            "05-carry:540" \
+            "06-pavilion:1080"
+          do
+            name="${pair%%:*}"
+            frame="${pair##*:}"
+            echo "Rendering still-$name.jpg (frame $frame)..."
+            npx remotion still src/index.ts BerebutMenolakHartaWithCaptions \
+              "out/stills/still-${name}.jpg" \
+              --frame="$frame" \
+              --image-format=jpeg \
+              --gl=swangle \
+              --timeout=120000
+          done
+          ls -lh out/stills/
+
+      - name: Upload Preview Stills Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-stills
+          path: out/stills/*.jpg
+          retention-days: 7

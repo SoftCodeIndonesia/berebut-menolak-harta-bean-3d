@@ -1,9 +1,6 @@
 name: Render Bean 3D 9:16 Short (Parallel Remotion + FFmpeg Audio Mux)
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
     inputs:
       chunks:

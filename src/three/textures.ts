@@ -12,7 +12,12 @@ export type FaceExpression =
   | 'worried'
   | 'panicked'
   | 'confused'
-  | 'talking';
+  | 'talking'
+  | 'smugCalm'
+  | 'shocked'
+  | 'sweatPanic'
+  | 'angryGreedy'
+  | 'happySmile';
 
 export type SkyMood = 'twilight' | 'sunset';
 
@@ -259,6 +264,205 @@ export function createFaceTexture(expression: FaceExpression): THREE.CanvasTextu
     ctx.beginPath();
     ctx.ellipse(128, 160, 16, 12, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
+  } else if (expression === 'smugCalm') {
+    // Reference 1 & 3 left character: half-lidded cool eyes + soft rosy cheek blush + smirk
+    ctx.fillStyle = 'rgba(244, 114, 100, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(66, 146, 20, 11, 0, 0, Math.PI * 2);
+    ctx.ellipse(190, 146, 20, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Slanted half-lidded eyes
+    ctx.fillStyle = '#141210';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(88, 122, 10, 0, Math.PI, false);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(168, 122, 10, 0, Math.PI, false);
+    ctx.fill();
+
+    // Heavy flat eyelids + determined brows
+    ctx.beginPath();
+    ctx.moveTo(68, 118);
+    ctx.lineTo(108, 122);
+    ctx.moveTo(148, 122);
+    ctx.lineTo(188, 118);
+    ctx.stroke();
+
+    ctx.lineWidth = 6.5;
+    ctx.beginPath();
+    ctx.moveTo(70, 96);
+    ctx.lineTo(106, 104);
+    ctx.moveTo(186, 96);
+    ctx.lineTo(150, 104);
+    ctx.stroke();
+
+    // Small confident mouth
+    ctx.lineWidth = 5.5;
+    ctx.beginPath();
+    ctx.moveTo(116, 156);
+    ctx.quadraticCurveTo(130, 165, 142, 154);
+    ctx.stroke();
+  } else if (expression === 'shocked') {
+    // Reference 2 campfire shock: huge white eyes O O + tiny pupils + open O mouth + blush
+    ctx.fillStyle = 'rgba(244, 114, 100, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(62, 150, 18, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(194, 150, 18, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.lineWidth = 5.5;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(92, 118, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(164, 118, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Tiny shock pupils
+    ctx.fillStyle = '#141210';
+    ctx.beginPath();
+    ctx.arc(92, 118, 4.8, 0, Math.PI * 2);
+    ctx.arc(164, 118, 4.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // High surprised brows
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(72, 86);
+    ctx.quadraticCurveTo(92, 74, 110, 86);
+    ctx.moveTo(146, 86);
+    ctx.quadraticCurveTo(164, 74, 184, 86);
+    ctx.stroke();
+
+    // Open crimson-pink O mouth
+    ctx.fillStyle = '#991B1B';
+    ctx.beginPath();
+    ctx.ellipse(128, 164, 15, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (expression === 'sweatPanic') {
+    // Reference 3 right character: big white eyes + cyan sweatdrop + shock lines + clenched teeth!
+    ctx.lineWidth = 5.5;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(96, 118, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(160, 118, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#141210';
+    ctx.beginPath();
+    ctx.arc(96, 118, 4.8, 0, Math.PI * 2);
+    ctx.arc(160, 118, 4.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Worried angled brows
+    ctx.lineWidth = 5.5;
+    ctx.beginPath();
+    ctx.moveTo(76, 94);
+    ctx.lineTo(108, 84);
+    ctx.moveTo(180, 94);
+    ctx.lineTo(148, 84);
+    ctx.stroke();
+
+    // Clenched teeth grimace
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.ellipse(128, 162, 24, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(105, 162);
+    ctx.lineTo(151, 162);
+    for (const tx of [114, 123, 133, 142]) {
+      ctx.moveTo(tx, 151);
+      ctx.lineTo(tx, 173);
+    }
+    ctx.stroke();
+
+    // Large outlined cyan sweatdrop on left temple
+    ctx.fillStyle = '#7DD3FC';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(46, 94);
+    ctx.quadraticCurveTo(62, 126, 46, 136);
+    ctx.quadraticCurveTo(30, 126, 46, 94);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Comic shock lines on right edge
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(206, 102);
+    ctx.lineTo(234, 92);
+    ctx.moveTo(208, 122);
+    ctx.lineTo(238, 122);
+    ctx.moveTo(206, 142);
+    ctx.lineTo(234, 152);
+    ctx.stroke();
+  } else if (expression === 'angryGreedy') {
+    // Fierce V-brows + intense eyes + shouting mouth
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+    ctx.beginPath();
+    ctx.ellipse(66, 144, 18, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(190, 144, 18, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#141210';
+    ctx.beginPath();
+    ctx.arc(90, 122, 9.5, 0, Math.PI * 2);
+    ctx.arc(166, 122, 9.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sharp V angry brows
+    ctx.lineWidth = 7.5;
+    ctx.beginPath();
+    ctx.moveTo(64, 92);
+    ctx.lineTo(112, 114);
+    ctx.moveTo(192, 92);
+    ctx.lineTo(144, 114);
+    ctx.stroke();
+
+    // Wide shouting mouth with teeth
+    ctx.lineWidth = 5.5;
+    ctx.fillStyle = '#7F1D1D';
+    ctx.beginPath();
+    ctx.ellipse(128, 162, 24, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(110, 148, 36, 7);
+  } else if (expression === 'happySmile') {
+    // Warm joyful eyes + coral blush + big friendly smile
+    ctx.fillStyle = 'rgba(244, 114, 100, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(66, 142, 20, 11, 0, 0, Math.PI * 2);
+    ctx.ellipse(190, 142, 20, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.lineWidth = 6.5;
+    ctx.beginPath();
+    ctx.arc(88, 122, 14, Math.PI * 1.12, Math.PI * 1.88, false);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(168, 122, 14, Math.PI * 1.12, Math.PI * 1.88, false);
+    ctx.stroke();
+
+    ctx.lineWidth = 5.5;
+    ctx.beginPath();
+    ctx.moveTo(106, 150);
+    ctx.quadraticCurveTo(128, 174, 150, 150);
     ctx.stroke();
   } else {
     // panicked

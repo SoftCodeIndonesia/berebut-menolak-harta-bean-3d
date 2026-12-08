@@ -2,19 +2,12 @@ import * as THREE from 'three';
 import { BeanCharacter } from './BeanCharacter';
 import { addEdgeLines, addInkOutline } from './outline';
 import {
-  createSandTexture,
   createSandstoneBrickTexture,
   createSoftParticleTexture,
   createWoodPlankTexture,
   mulberry32,
 } from './textures';
-import {
-  createCarpetTexture,
-  createCourtyardTileTexture,
-  createDesertDaySkyTexture,
-  createLatticeWindowTexture,
-  createSpeechBubbleSprite,
-} from './extraTextures';
+import { createLatticeWindowTexture, createSpeechBubbleSprite } from './extraTextures';
 import {
   animateSpeechBubbles,
   applyFastBeatCamera,
@@ -27,9 +20,236 @@ import {
   SpeechBubbleCue,
   springOut,
 } from './sharedHelpers';
+import { CampfireSystem } from './vfx';
+
+// ============================================================================
+// CUSTOM PROCEDURAL TEXTURES MATCHING THE REFERENCE ATMOSPHERE
+// ============================================================================
+
+let cachedTwilightSkyTex: THREE.CanvasTexture | null = null;
+function createTwilightCloudSkyTexture(): THREE.CanvasTexture {
+  if (cachedTwilightSkyTex) return cachedTwilightSkyTex;
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+
+  // Deep atmospheric dusk/twilight gradient (Ref 1 & 2)
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0.0, '#131b2e');
+  grad.addColorStop(0.32, '#22314f');
+  grad.addColorStop(0.54, '#3d5170');
+  grad.addColorStop(0.68, '#586982');
+  grad.addColorStop(0.82, '#3a4659');
+  grad.addColorStop(1.0, '#232a36');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // Subtle twilight stars in upper sky
+  const rng = mulberry32(4201);
+  for (let i = 0; i < 90; i++) {
+    const x = rng() * 1024;
+    const y = rng() * 190;
+    const r = 0.6 + rng() * 1.4;
+    ctx.fillStyle = `rgba(226, 238, 255, ${0.25 + rng() * 0.55})`;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Painted horizontal dusk cloud streaks (Ref 1 & 2)
+  for (let i = 0; i < 24; i++) {
+    const cx = rng() * 1024;
+    const cy = 115 + rng() * 165;
+    const rx = 70 + rng() * 150;
+    const ry = 10 + rng() * 22;
+    const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, rx);
+    g.addColorStop(0, 'rgba(182, 198, 222, 0.24)');
+    g.addColorStop(0.55, 'rgba(130, 148, 178, 0.12)');
+    g.addColorStop(1, 'rgba(130, 148, 178, 0)');
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / rx);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedTwilightSkyTex = tex;
+  return tex;
+}
+
+let cachedDirtTex: THREE.CanvasTexture | null = null;
+function createEarthyDirtTexture(): THREE.CanvasTexture {
+  if (cachedDirtTex) return cachedDirtTex;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#5a4332';
+  ctx.fillRect(0, 0, 512, 512);
+
+  const rng = mulberry32(8831);
+  // Soft earthy variation patches
+  for (let i = 0; i < 90; i++) {
+    const x = rng() * 512;
+    const y = rng() * 512;
+    const r = 18 + rng() * 55;
+    const tone = rng() > 0.5 ? 'rgba(110, 82, 58, 0.22)' : 'rgba(42, 30, 22, 0.22)';
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, tone);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Fine pebbles & wheel-track streaks
+  for (let i = 0; i < 240; i++) {
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(148, 118, 86, 0.28)' : 'rgba(32, 22, 16, 0.30)';
+    ctx.beginPath();
+    ctx.ellipse(rng() * 512, rng() * 512, 2 + rng() * 5, 1.5 + rng() * 3, rng() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(22, 22);
+  cachedDirtTex = tex;
+  return tex;
+}
+
+let cachedOrnateCarpetTex: THREE.CanvasTexture | null = null;
+function createOrnateMedallionCarpetTexture(): THREE.CanvasTexture {
+  if (cachedOrnateCarpetTex) return cachedOrnateCarpetTex;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+
+  // Deep crimson base (Ref 3)
+  ctx.fillStyle = '#7f1d1d';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Outer navy + gold ornamental border
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 44;
+  ctx.strokeRect(22, 22, 468, 468);
+
+  ctx.strokeStyle = '#eab308';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(10, 10, 492, 492);
+  ctx.strokeRect(46, 46, 420, 420);
+  ctx.strokeRect(62, 62, 388, 388);
+
+  // Decorative gold dots along border
+  ctx.fillStyle = '#facc15';
+  for (let i = 34; i <= 478; i += 28) {
+    ctx.beginPath();
+    ctx.arc(i, 28, 4.5, 0, Math.PI * 2);
+    ctx.arc(i, 484, 4.5, 0, Math.PI * 2);
+    ctx.arc(28, i, 4.5, 0, Math.PI * 2);
+    ctx.arc(484, i, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Central dark-slate & gold floral medallion (Ref 3)
+  ctx.save();
+  ctx.translate(256, 256);
+  ctx.fillStyle = '#1e293b';
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const rad = i % 2 === 0 ? 116 : 92;
+    if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#d97706';
+  ctx.beginPath();
+  ctx.arc(0, 0, 52, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#991b1b';
+  ctx.beginPath();
+  ctx.arc(0, 0, 26, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cachedOrnateCarpetTex = tex;
+  return tex;
+}
+
+// ============================================================================
+// REUSABLE 3D PROPS & ENVIRONMENT BUILDERS
+// ============================================================================
 
 /**
- * Helper: Smooth lathe-turned Terracotta Jar brimming with 3D Gold Coins + warm golden glow!
+ * Instanced 3D Tall Grass Field (Ref 1 & 2 aesthetic, fast WebGL rendering!)
+ */
+function createTallGrassCluster(
+  centers: Array<{ x: number; z: number; radiusX: number; radiusZ: number; count: number }>,
+  seed = 707
+): THREE.InstancedMesh {
+  const totalBlades = centers.reduce((acc, c) => acc + c.count, 0);
+  const bladeGeo = new THREE.ConeGeometry(0.042, 0.78, 4);
+  bladeGeo.translate(0, 0.39, 0);
+
+  const bladeMat = new THREE.MeshStandardMaterial({
+    color: 0x5d7244,
+    roughness: 0.86,
+    metalness: 0.02,
+  });
+
+  const mesh = new THREE.InstancedMesh(bladeGeo, bladeMat, totalBlades);
+  mesh.receiveShadow = true;
+  const rng = mulberry32(seed);
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+
+  let idx = 0;
+  for (const area of centers) {
+    for (let i = 0; i < area.count; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = Math.sqrt(rng());
+      const gx = area.x + Math.cos(a) * r * area.radiusX;
+      const gz = area.z + Math.sin(a) * r * area.radiusZ;
+      const hScale = 0.65 + rng() * 0.85;
+      dummy.position.set(gx, 0, gz);
+      dummy.rotation.set((rng() - 0.5) * 0.42, rng() * Math.PI * 2, (rng() - 0.5) * 0.42);
+      dummy.scale.set(0.8 + rng() * 0.5, hScale, 0.8 + rng() * 0.5);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(idx, dummy.matrix);
+
+      // Subtle dry-straw to olive-green color variation (Ref 1 & 2)
+      color.setHSL(0.21 + (rng() - 0.5) * 0.06, 0.28 + rng() * 0.14, 0.28 + rng() * 0.14);
+      mesh.setColorAt(idx, color);
+      idx++;
+    }
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  return mesh;
+}
+
+/**
+ * Smooth lathe-turned Terracotta Jar brimming with 3D Gold Coins + warm golden light!
  */
 function createGoldJarProp(scale = 1.0, withLight = false): {
   group: THREE.Group;
@@ -38,7 +258,6 @@ function createGoldJarProp(scale = 1.0, withLight = false): {
 } {
   const group = new THREE.Group();
 
-  // Smooth terracotta amphora profile (LatheGeometry)
   const pts: THREE.Vector2[] = [
     new THREE.Vector2(0.0, 0.0),
     new THREE.Vector2(0.16, 0.0),
@@ -54,8 +273,8 @@ function createGoldJarProp(scale = 1.0, withLight = false): {
   const jarGeo = new THREE.LatheGeometry(pts, 28);
   const jarMat = new THREE.MeshStandardMaterial({
     color: 0xb85a32,
-    roughness: 0.68,
-    metalness: 0.06,
+    roughness: 0.65,
+    metalness: 0.08,
   });
   const jarMesh = new THREE.Mesh(jarGeo, jarMat);
   jarMesh.castShadow = true;
@@ -63,13 +282,12 @@ function createGoldJarProp(scale = 1.0, withLight = false): {
   addInkOutline(jarMesh, 1.045);
   group.add(jarMesh);
 
-  // Decorative gold bands around the jar belly
   const bandMat = new THREE.MeshStandardMaterial({
     color: 0xf59e0b,
-    roughness: 0.32,
-    metalness: 0.72,
-    emissive: 0x78350f,
-    emissiveIntensity: 0.25,
+    roughness: 0.28,
+    metalness: 0.78,
+    emissive: 0x92400e,
+    emissiveIntensity: 0.3,
   });
   const band1 = new THREE.Mesh(new THREE.TorusGeometry(0.278, 0.016, 12, 28), bandMat);
   band1.rotation.x = Math.PI / 2;
@@ -81,7 +299,6 @@ function createGoldJarProp(scale = 1.0, withLight = false): {
   band2.position.y = 0.66;
   group.add(band2);
 
-  // Twin curved terracotta handles
   for (const side of [-1, 1]) {
     const handle = new THREE.Mesh(
       new THREE.TorusGeometry(0.085, 0.022, 10, 18, Math.PI * 1.1),
@@ -94,23 +311,19 @@ function createGoldJarProp(scale = 1.0, withLight = false): {
     group.add(handle);
   }
 
-  // Overflowing mound of shimmering 3D gold coins
   const coinsGroup = new THREE.Group();
   const goldMat = new THREE.MeshStandardMaterial({
     color: 0xfacc15,
-    roughness: 0.22,
-    metalness: 0.85,
-    emissive: 0xd97706,
-    emissiveIntensity: 0.35,
+    roughness: 0.2,
+    metalness: 0.88,
+    emissive: 0xea580c,
+    emissiveIntensity: 0.42,
   });
-
-  // Inner gold mound core
   const mound = new THREE.Mesh(new THREE.SphereGeometry(0.145, 18, 12), goldMat);
-  mound.scale.set(1.0, 0.62, 1.0);
+  mound.scale.set(1.0, 0.64, 1.0);
   mound.position.y = 0.65;
   coinsGroup.add(mound);
 
-  // Individual stacked & tilted coins
   const rng = mulberry32(3472);
   const coinGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.012, 14);
   for (let i = 0; i < 18; i++) {
@@ -123,14 +336,13 @@ function createGoldJarProp(scale = 1.0, withLight = false): {
       Math.sin(angle) * rad
     );
     coin.rotation.set((rng() - 0.5) * 0.7, rng() * Math.PI, (rng() - 0.5) * 0.7);
-    coin.castShadow = true;
     coinsGroup.add(coin);
   }
   group.add(coinsGroup);
 
   let light: THREE.PointLight | undefined;
   if (withLight) {
-    light = new THREE.PointLight(0xfde047, 2.2, 6.5, 1.8);
+    light = new THREE.PointLight(0xfbbf24, 2.8, 7.5, 1.7);
     light.position.set(0, 0.95, 0);
     group.add(light);
   }
@@ -140,9 +352,44 @@ function createGoldJarProp(scale = 1.0, withLight = false): {
 }
 
 /**
- * Helper: Wooden treasure chest overflowing with gold coins (for greedy hook contrast)
+ * Glowing Charcoal Brazier (Ref 3 left corner prop!)
  */
-function createGreedyGoldPile(): THREE.Group {
+function createGlowingBrazier(): { group: THREE.Group; light: THREE.PointLight } {
+  const group = new THREE.Group();
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.65 });
+
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.22, 0.24, 18), metalMat);
+  bowl.position.y = 0.36;
+  addInkOutline(bowl, 1.05);
+  group.add(bowl);
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 0.26, 14), metalMat);
+  base.position.y = 0.13;
+  addInkOutline(base, 1.05);
+  group.add(base);
+
+  const emberMat = new THREE.MeshStandardMaterial({
+    color: 0xff6b00,
+    emissive: 0xff4500,
+    emissiveIntensity: 1.4,
+    roughness: 0.7,
+  });
+  const embers = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 10), emberMat);
+  embers.scale.set(1, 0.28, 1);
+  embers.position.y = 0.46;
+  group.add(embers);
+
+  const light = new THREE.PointLight(0xff8c2b, 3.2, 8.5, 1.6);
+  light.position.set(0, 0.85, 0);
+  group.add(light);
+
+  return { group, light };
+}
+
+/**
+ * Wooden Treasure Chest overflowing with gold (for Hook Tug-of-War)
+ */
+function createGreedyGoldChest(): THREE.Group {
   const g = new THREE.Group();
   const woodMat = new THREE.MeshStandardMaterial({
     map: createWoodPlankTexture('#6b3e1e', '#45240e'),
@@ -151,85 +398,66 @@ function createGreedyGoldPile(): THREE.Group {
   const base = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.42, 0.48), woodMat);
   base.position.y = 0.21;
   base.castShadow = true;
-  base.receiveShadow = true;
-  addInkOutline(base, 1.04);
-  addEdgeLines(base, 0x1e130c, 0.45);
+  addInkOutline(base, 1.045);
+  addEdgeLines(base, 0x1e130c, 0.5);
   g.add(base);
 
   const goldMat = new THREE.MeshStandardMaterial({
     color: 0xfacc15,
-    roughness: 0.25,
-    metalness: 0.82,
-    emissive: 0xb45309,
-    emissiveIntensity: 0.25,
+    roughness: 0.22,
+    metalness: 0.85,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.45,
   });
   const heap = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 12), goldMat);
   heap.scale.set(1.05, 0.55, 0.7);
   heap.position.y = 0.44;
   g.add(heap);
 
-  // Scattered coins on ground around chest
-  const rng = mulberry32(991);
-  const coinGeo = new THREE.CylinderGeometry(0.042, 0.042, 0.014, 14);
-  for (let i = 0; i < 16; i++) {
-    const c = new THREE.Mesh(coinGeo, goldMat);
-    const a = rng() * Math.PI * 2;
-    const r = 0.45 + rng() * 0.55;
-    c.position.set(Math.cos(a) * r, 0.015, Math.sin(a) * r);
-    g.add(c);
-  }
+  const glow = new THREE.PointLight(0xfbbf24, 2.6, 6.5, 1.7);
+  glow.position.set(0, 0.75, 0);
+  g.add(glow);
+
   return g;
 }
 
-/**
- * Helper: Sandstone village house facade with arched doorway & lattice windows
- */
-function createSandstoneHouse(w: number, h: number, d: number, tint = 0xe8cfa8): THREE.Group {
+function createSandstoneHouse(w: number, h: number, d: number, tint = 0xd6bc96): THREE.Group {
   const g = new THREE.Group();
   const wallMat = new THREE.MeshStandardMaterial({
     map: createSandstoneBrickTexture(Math.max(2, Math.round(w / 1.5)), Math.max(2, Math.round(h / 1.5))),
     color: tint,
-    roughness: 0.85,
+    roughness: 0.86,
   });
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
   body.position.y = h / 2;
   body.castShadow = true;
   body.receiveShadow = true;
-  addEdgeLines(body, 0x3b2a1a, 0.32);
+  addEdgeLines(body, 0x261a10, 0.38);
   g.add(body);
 
-  // Roof parapet trim
   const trim = new THREE.Mesh(
     new THREE.BoxGeometry(w + 0.16, 0.22, d + 0.16),
-    new THREE.MeshStandardMaterial({ color: 0xd4b483, roughness: 0.82 })
+    new THREE.MeshStandardMaterial({ color: 0xb89b72, roughness: 0.84 })
   );
   trim.position.y = h + 0.11;
-  addEdgeLines(trim, 0x3b2a1a, 0.35);
+  addEdgeLines(trim, 0x261a10, 0.4);
   g.add(trim);
 
-  // Small sandstone dome on top
-  const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(Math.min(w, d) * 0.34, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0xf0dbb7, roughness: 0.78 })
-  );
-  dome.position.y = h + 0.2;
-  addInkOutline(dome, 1.03);
-  g.add(dome);
-
-  // Wooden arched door
   const doorMat = new THREE.MeshStandardMaterial({
     map: createWoodPlankTexture('#6e4323', '#4b2b14'),
     roughness: 0.8,
   });
   const door = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.85, 0.12), doorMat);
   door.position.set(0, 0.925, d / 2 + 0.02);
-  addEdgeLines(door, 0x1e130c, 0.5);
+  addEdgeLines(door, 0x1e130c, 0.55);
   g.add(door);
 
-  // Lattice windows
+  // Warm glowing lattice windows at dusk!
   const winMat = new THREE.MeshStandardMaterial({
     map: createLatticeWindowTexture(),
-    roughness: 0.7,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.55,
+    roughness: 0.6,
   });
   for (const sx of [-w * 0.3, w * 0.3]) {
     const win = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.95), winMat);
@@ -239,100 +467,48 @@ function createSandstoneHouse(w: number, h: number, d: number, tint = 0xe8cfa8):
   return g;
 }
 
-/**
- * Helper: Smooth date palm tree (curved trunk + layered frond clusters)
- */
-function createDatePalm(height = 4.6, seed = 11): THREE.Group {
-  const g = new THREE.Group();
-  const rng = mulberry32(seed);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7c5533, roughness: 0.88 });
-  const segs = 7;
-  let curY = 0;
-  let curX = 0;
-  for (let i = 0; i < segs; i++) {
-    const h = height / segs;
-    const rBot = 0.2 - i * 0.015;
-    const rTop = 0.18 - i * 0.014;
-    const seg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h + 0.05, 10), trunkMat);
-    curX += (i / segs) * 0.08;
-    seg.position.set(curX, curY + h / 2, 0);
-    seg.rotation.z = -0.05 * i;
-    seg.castShadow = true;
-    g.add(seg);
-    curY += h;
-  }
-
-  const leafMat = new THREE.MeshStandardMaterial({
-    color: 0x3f7d2b,
-    roughness: 0.72,
-    side: THREE.DoubleSide,
-  });
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + rng() * 0.2;
-    const frond = new THREE.Group();
-    frond.position.set(curX, curY - 0.1, 0);
-    frond.rotation.y = a;
-    const blade = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.9, 6), leafMat);
-    blade.scale.set(1.0, 1.0, 0.2);
-    blade.rotation.z = -Math.PI * 0.36;
-    blade.position.set(0.85, 0.12, 0);
-    frond.add(blade);
-    g.add(frond);
-  }
-  return g;
-}
-
-/**
- * Helper: Wooden farming shovel / hoe for excavation scene
- */
 function createShovelProp(): THREE.Group {
   const g = new THREE.Group();
   const handle = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.024, 0.024, 1.15, 10),
+    new THREE.CylinderGeometry(0.024, 0.024, 1.08, 10),
     new THREE.MeshStandardMaterial({ color: 0x7a4c25, roughness: 0.8 })
   );
-  handle.position.y = 0.58;
+  handle.position.y = 0.25;
   addInkOutline(handle, 1.08);
   g.add(handle);
 
   const blade = new THREE.Mesh(
     new THREE.BoxGeometry(0.24, 0.28, 0.03),
-    new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.65 })
+    new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4, metalness: 0.68 })
   );
-  blade.position.y = 0.08;
+  blade.position.y = -0.34;
   addInkOutline(blade, 1.06);
   g.add(blade);
   return g;
 }
 
-/**
- * Helper: Charity coin pouch (for Step 3 of Arbiter's solution)
- */
 function createCharityPouch(): THREE.Group {
   const g = new THREE.Group();
-  const pouchMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.72 });
-  const sack = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 12), pouchMat);
+  const sack = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 16, 12),
+    new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.72 })
+  );
   sack.scale.set(1, 1.15, 0.9);
-  sack.position.y = 0.14;
   addInkOutline(sack, 1.06);
   g.add(sack);
 
   const tie = new THREE.Mesh(
     new THREE.TorusGeometry(0.07, 0.018, 8, 16),
-    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.7 })
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.75 })
   );
   tie.rotation.x = Math.PI / 2;
-  tie.position.y = 0.24;
+  tie.position.y = 0.11;
   g.add(tie);
   return g;
 }
 
-/**
- * Helper: Modest pastel headscarf/hijab accessory for the daughter BeanCharacter
- */
-function addModestHeadscarf(char: BeanCharacter, color = 0xe0a899): void {
+function addModestHeadscarf(char: BeanCharacter, color = 0xf2b5a7): void {
   const hijabMat = new THREE.MeshStandardMaterial({ color, roughness: 0.74 });
-  // Smooth dome wrap around back/top of spherical head
   const wrap = new THREE.Mesh(
     new THREE.SphereGeometry(0.325, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.72),
     hijabMat
@@ -342,19 +518,17 @@ function addModestHeadscarf(char: BeanCharacter, color = 0xe0a899): void {
   addInkOutline(wrap, 1.04);
   char.headGroup.add(wrap);
 
-  // Soft shoulder drape
   const drape = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.30, 0.26, 20), hijabMat);
   drape.position.set(0, 1.18, -0.02);
   addInkOutline(drape, 1.04);
   char.bodyGroup.add(drape);
 }
 
-/**
- * Helper: Wise elder beard & noble gold sash for the Arbiter
- */
 function addWiseElderDetails(char: BeanCharacter): void {
-  const beardMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85 });
-  const beard = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 12), beardMat);
+  const beard = new THREE.Mesh(
+    new THREE.SphereGeometry(0.135, 16, 12),
+    new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85 })
+  );
   beard.scale.set(1.05, 1.15, 0.75);
   beard.position.set(0, -0.17, 0.22);
   addInkOutline(beard, 1.05);
@@ -362,459 +536,522 @@ function addWiseElderDetails(char: BeanCharacter): void {
 
   const sash = new THREE.Mesh(
     new THREE.TorusGeometry(0.265, 0.042, 10, 24),
-    new THREE.MeshStandardMaterial({
-      color: 0xf59e0b,
-      roughness: 0.35,
-      metalness: 0.55,
-    })
+    new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.32, metalness: 0.6 })
   );
   sash.position.set(0, 0.92, 0);
   sash.rotation.set(0.45, 0.1, 0.55);
   char.bodyGroup.add(sash);
 }
 
-/**
- * Unified Continuous 3D Desert-Oasis Village World for:
- * "Berebut Menolak Harta — Kisah Seguci Emas" (9:16 Daily Iman Bean 3D Short)
- */
+// ============================================================================
+// UNIFIED CINEMATIC TWILIGHT / DUSK 3D WORLD (MATCHING ALL 3 REFERENCES!)
+// ============================================================================
+
 export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneController {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xe6b882);
-  scene.fog = new THREE.FogExp2(0xe6b882, 0.0115);
+  scene.background = new THREE.Color(0x28354d);
+  scene.fog = new THREE.FogExp2(0x2f3e57, 0.0155);
 
-  // Warm sunlit oasis sky dome
-  const skyGeo = new THREE.SphereGeometry(220, 36, 24);
-  const skyMat = new THREE.MeshBasicMaterial({
-    map: createDesertDaySkyTexture(),
-    side: THREE.BackSide,
-    depthWrite: false,
-  });
-  scene.add(new THREE.Mesh(skyGeo, skyMat));
+  // 1. Twilight Cloud Sky Dome + Glowing Full Moon + Distant Mountain Silhouettes (Ref 1 & 2)
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(210, 36, 24),
+    new THREE.MeshBasicMaterial({
+      map: createTwilightCloudSkyTexture(),
+      side: THREE.BackSide,
+      depthWrite: false,
+    })
+  );
+  scene.add(skyDome);
 
-  // Warm Golden-Hour Lighting
-  const hemi = new THREE.HemisphereLight(0xfff4d6, 0xb88454, 0.92);
+  // Luminous Full Moon visible behind outdoor & pavilion doorway scenes
+  const moonMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(4.2, 24, 24),
+    new THREE.MeshBasicMaterial({ color: 0xfff8dc, fog: false })
+  );
+  moonMesh.position.set(-14, 26, -68);
+  scene.add(moonMesh);
+
+  // Distant Mountain Ridge Ring (Ref 1 & 2 horizon depth)
+  const hillMat = new THREE.MeshBasicMaterial({ color: 0x26344d });
+  const hillRng = mulberry32(5512);
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const dist = 78 + hillRng() * 14;
+    const h = 9 + hillRng() * 14;
+    const w = 16 + hillRng() * 14;
+    const hill = new THREE.Mesh(new THREE.ConeGeometry(w, h, 7), hillMat);
+    hill.position.set(Math.cos(a) * dist, h * 0.42, Math.sin(a) * dist);
+    hill.scale.set(1.3, 1, 0.7);
+    scene.add(hill);
+  }
+
+  // 2. Warm-vs-Cool Atmospheric Lighting (Cool Moonlight + Warm Practical Fires/Lamps)
+  const hemi = new THREE.HemisphereLight(0x7490ba, 0x3b2a1e, 0.75);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xffe6b3, 1.65);
-  sun.position.set(18, 28, 20);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.near = 2;
-  sun.shadow.camera.far = 90;
-  sun.shadow.camera.left = -28;
-  sun.shadow.camera.right = 28;
-  sun.shadow.camera.top = 28;
-  sun.shadow.camera.bottom = -28;
-  sun.shadow.bias = -0.0005;
-  scene.add(sun);
+  const moonDir = new THREE.DirectionalLight(0xa3c4f3, 0.95);
+  moonDir.position.set(-18, 28, -24);
+  moonDir.castShadow = true;
+  moonDir.shadow.mapSize.set(2048, 2048);
+  moonDir.shadow.camera.near = 2;
+  moonDir.shadow.camera.far = 90;
+  moonDir.shadow.camera.left = -28;
+  moonDir.shadow.camera.right = 28;
+  moonDir.shadow.camera.top = 28;
+  moonDir.shadow.camera.bottom = -28;
+  moonDir.shadow.bias = -0.0005;
+  scene.add(moonDir);
 
-  const fill = new THREE.DirectionalLight(0x93c5fd, 0.42);
-  fill.position.set(-16, 12, -14);
-  scene.add(fill);
-
-  // Continuous sandy ground plane
-  const sandTex = createSandTexture();
-  sandTex.repeat.set(28, 28);
+  // 3. Dark Earthy Dirt Ground (Ref 1 & 2 — catches warm orange light pools!)
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(160, 160),
-    new THREE.MeshStandardMaterial({ map: sandTex, roughness: 0.92 })
+    new THREE.PlaneGeometry(180, 180),
+    new THREE.MeshStandardMaterial({ map: createEarthyDirtTexture(), roughness: 0.94 })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // Shared materials
-  const sandstoneMat = new THREE.MeshStandardMaterial({
-    map: createSandstoneBrickTexture(3, 2),
-    color: 0xe6caa0,
-    roughness: 0.84,
-  });
-  const courtyardMat = new THREE.MeshStandardMaterial({
-    map: createCourtyardTileTexture(4, 4),
-    roughness: 0.8,
-  });
+  // 4. Instanced 3D Tall Grass Tufts lining all outdoor paths & farmland (Ref 1 & 2!)
+  const grassField = createTallGrassCluster([
+    { x: -15.5, z: -1.8, radiusX: 2.8, radiusZ: 3.4, count: 140 },
+    { x: -8.5, z: -2.0, radiusX: 2.5, radiusZ: 3.2, count: 120 },
+    { x: -3.8, z: -2.2, radiusX: 2.2, radiusZ: 3.0, count: 110 },
+    { x: 3.8, z: -2.2, radiusX: 2.2, radiusZ: 3.0, count: 110 },
+    { x: 9.2, z: -1.8, radiusX: 2.6, radiusZ: 3.6, count: 150 },
+    { x: 16.8, z: -1.8, radiusX: 2.6, radiusZ: 3.6, count: 150 },
+    { x: 13.0, z: -5.4, radiusX: 4.5, radiusZ: 1.8, count: 130 },
+    { x: -3.6, z: 11.2, radiusX: 2.2, radiusZ: 3.2, count: 110 },
+    { x: 3.6, z: 11.2, radiusX: 2.2, radiusZ: 3.2, count: 110 },
+    { x: -4.2, z: 22.8, radiusX: 2.4, radiusZ: 3.2, count: 120 },
+    { x: 4.2, z: 22.8, radiusX: 2.4, radiusZ: 3.2, count: 120 },
+  ]);
+  scene.add(grassField);
+
   const woodMat = new THREE.MeshStandardMaterial({
     map: createWoodPlankTexture('#7c4a24', '#563216'),
     roughness: 0.78,
   });
+  const sandstoneMat = new THREE.MeshStandardMaterial({
+    map: createSandstoneBrickTexture(3, 2),
+    color: 0xd9be96,
+    roughness: 0.85,
+  });
 
   // =========================================================================
-  // ZONE A1 (x = -12, z = 0): HOOK — Two Greedy Men Fighting Over Gold Chest
+  // ZONE A1 (x = -12, z = 0): HOOK — Tug-of-War Over Gold Chest (Active!)
   // =========================================================================
   const zoneGreedy = new THREE.Group();
   zoneGreedy.position.set(-12, 0, 0);
   scene.add(zoneGreedy);
 
-  const greedyPad = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 0.08, 28), courtyardMat);
-  greedyPad.position.y = 0.04;
-  greedyPad.receiveShadow = true;
-  zoneGreedy.add(greedyPad);
+  const greedyFire = new CampfireSystem(11);
+  greedyFire.root.position.set(1.65, 0, 1.25);
+  zoneGreedy.add(greedyFire.root);
 
-  const greedyChest = createGreedyGoldPile();
-  greedyChest.position.set(0, 0.08, 0.15);
+  const greedyChest = createGreedyGoldChest();
+  greedyChest.position.set(0, 0, 0.15);
   zoneGreedy.add(greedyChest);
 
-  const greedyA = new BeanCharacter({ armor: 'enemyBrown', headgear: 'hairCap', expression: 'panicked' });
-  greedyA.root.position.set(-0.92, 0.08, 0.15);
-  greedyA.root.rotation.y = Math.PI / 2 - 0.15;
+  const greedyA = new BeanCharacter({ armor: 'enemyBrown', headgear: 'hairCap', expression: 'angryGreedy' });
+  greedyA.root.position.set(-0.78, 0, 0.15);
+  greedyA.root.rotation.y = Math.PI / 2;
   zoneGreedy.add(greedyA.root);
 
-  const greedyB = new BeanCharacter({ armor: 'peasantBrown', headgear: 'hairCap', expression: 'worried' });
-  greedyB.root.position.set(0.92, 0.08, 0.15);
-  greedyB.root.rotation.y = -Math.PI / 2 + 0.15;
+  const greedyB = new BeanCharacter({ armor: 'peasantBrown', headgear: 'hairCap', expression: 'sweatPanic' });
+  greedyB.root.position.set(0.78, 0, 0.15);
+  greedyB.root.rotation.y = -Math.PI / 2;
   zoneGreedy.add(greedyB.root);
 
-  const greedyHouse = createSandstoneHouse(5.2, 4.2, 3.6, 0xdfb98a);
-  greedyHouse.position.set(0, 0, -4.4);
+  const greedyHouse = createSandstoneHouse(5.2, 4.2, 3.6, 0xc9ab82);
+  greedyHouse.position.set(0, 0, -4.8);
   zoneGreedy.add(greedyHouse);
 
   // =========================================================================
-  // ZONE A2 (x = 0, z = 0): HOOK TWIST — Both Honest Men Pushing Gold Jar Away
+  // ZONE A2 (x = 0, z = 0): HOOK TWIST — Alternating Push-Away & Sweat-Panic!
   // =========================================================================
   const zoneTwist = new THREE.Group();
   zoneTwist.position.set(0, 0, 0);
   scene.add(zoneTwist);
 
-  const twistPad = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.7, 0.1, 32), courtyardMat);
-  twistPad.position.y = 0.05;
-  twistPad.receiveShadow = true;
-  zoneTwist.add(twistPad);
+  const twistFire = new CampfireSystem(22);
+  twistFire.root.position.set(-1.95, 0, 1.35);
+  zoneTwist.add(twistFire.root);
 
-  // Low sandstone pedestal for the Gold Jar
-  const twistPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.54, 0.55, 20), sandstoneMat);
-  twistPedestal.position.set(0, 0.32, 0);
-  twistPedestal.castShadow = true;
-  twistPedestal.receiveShadow = true;
-  addInkOutline(twistPedestal, 1.035);
-  zoneTwist.add(twistPedestal);
+  const twistTable = createTableWithLegs(1.25, 0.56, 0.85, woodMat);
+  twistTable.position.set(0, 0, 0.1);
+  zoneTwist.add(twistTable);
 
-  const twistJar = createGoldJarProp(1.08, true);
-  twistJar.group.position.set(0, 0.60, 0);
+  const twistJar = createGoldJarProp(1.05, true);
+  twistJar.group.position.set(0, 0.56, 0.1);
   zoneTwist.add(twistJar.group);
 
-  const twistBuyer = new BeanCharacter({ armor: 'byzantineBlue', headgear: 'turban', expression: 'worried' });
-  twistBuyer.root.position.set(-1.12, 0.1, 0.12);
-  twistBuyer.root.rotation.y = Math.PI / 2 - 0.15;
+  const twistBuyer = new BeanCharacter({ armor: 'byzantineBlue', headgear: 'turban', expression: 'smugCalm' });
+  twistBuyer.root.position.set(-1.12, 0, 0.15);
+  twistBuyer.root.rotation.y = Math.PI / 2 - 0.12;
   zoneTwist.add(twistBuyer.root);
 
-  const twistSeller = new BeanCharacter({ armor: 'enemyGreen', headgear: 'turban', expression: 'worried' });
-  twistSeller.root.position.set(1.12, 0.1, 0.12);
-  twistSeller.root.rotation.y = -Math.PI / 2 + 0.15;
+  const twistSeller = new BeanCharacter({ armor: 'enemyGreen', headgear: 'turban', expression: 'sweatPanic' });
+  twistSeller.root.position.set(1.12, 0, 0.15);
+  twistSeller.root.rotation.y = -Math.PI / 2 + 0.12;
   zoneTwist.add(twistSeller.root);
 
-  const twistHouse = createSandstoneHouse(6.0, 4.6, 3.8, 0xeed4ac);
-  twistHouse.position.set(0, 0, -5.2);
+  const twistHouse = createSandstoneHouse(5.8, 4.5, 3.8, 0xd4b68c);
+  twistHouse.position.set(0, 0, -5.4);
   zoneTwist.add(twistHouse);
 
   // =========================================================================
-  // ZONE B (x = 13, z = -2): LAND PURCHASE & EXCAVATION OF THE GOLD JAR
+  // ZONE B (x = 13, z = -2): LAND PURCHASE → LITERAL DIGGING → SHOCK DISCOVERY!
   // =========================================================================
   const zoneLand = new THREE.Group();
   zoneLand.position.set(13, 0, -2);
   scene.add(zoneLand);
 
-  // Fertile tilled soil plot (slightly raised)
-  const soilMat = new THREE.MeshStandardMaterial({ color: 0x6d4728, roughness: 0.94 });
-  const soilPlot = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.14, 5.4), soilMat);
+  // Tilled earth plot
+  const soilPlot = new THREE.Mesh(
+    new THREE.BoxGeometry(6.8, 0.14, 5.4),
+    new THREE.MeshStandardMaterial({ color: 0x4a311e, roughness: 0.96 })
+  );
   soilPlot.position.y = 0.07;
   soilPlot.receiveShadow = true;
   zoneLand.add(soilPlot);
 
-  // Furrow ridges across the tilled soil
-  const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x59381e, roughness: 0.95 });
-  for (let i = -2; i <= 2; i++) {
-    if (i === 0) continue; // leave center clear for excavation pit
-    const ridge = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.1, 0.34), ridgeMat);
-    ridge.position.set(0, 0.16, i * 0.95);
-    ridge.receiveShadow = true;
-    zoneLand.add(ridge);
-  }
-
-  // Low wooden boundary fence around the purchased land
+  // Wooden fence posts & back rail
   for (let x = -3.3; x <= 3.31; x += 1.65) {
-    for (const z of [-2.65, 2.65]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.72, 8), woodMat);
-      post.position.set(x, 0.36, z);
-      post.castShadow = true;
-      zoneLand.add(post);
-    }
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.78, 8), woodMat);
+    post.position.set(x, 0.39, -2.65);
+    zoneLand.add(post);
   }
   const backRail = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.08, 0.08), woodMat);
-  backRail.position.set(0, 0.56, -2.65);
+  backRail.position.set(0, 0.58, -2.65);
   zoneLand.add(backRail);
 
-  // Trees bordering the farmland
-  const landTree1 = createRoundedTree(3.6, 0x4f8a36);
-  landTree1.position.set(-3.9, 0, -3.1);
-  zoneLand.add(landTree1);
-  const landPalm = createDatePalm(5.0, 23);
-  landPalm.position.set(3.8, 0, -3.0);
-  zoneLand.add(landPalm);
+  // Warm lantern on wooden post lighting up the farmland at twilight!
+  const landLamp = createOilLamp(73);
+  landLamp.group.position.set(-2.35, 0.14, -1.65);
+  zoneLand.add(landLamp.group);
+  const landWarmLight = new THREE.PointLight(0xff9b38, 3.0, 9.5, 1.6);
+  landWarmLight.position.set(-2.1, 1.4, -1.2);
+  zoneLand.add(landWarmLight);
 
-  // Excavation dirt rim + glowing buried Gold Jar
+  const landTree = createRoundedTree(3.6, 0x3b5930);
+  landTree.position.set(3.8, 0, -3.1);
+  zoneLand.add(landTree);
+
+  // Excavation dirt rim + buried glowing Gold Jar
   const dirtRim = new THREE.Mesh(
-    new THREE.TorusGeometry(0.55, 0.16, 12, 24),
-    new THREE.MeshStandardMaterial({ color: 0x4b2e18, roughness: 0.95 })
+    new THREE.TorusGeometry(0.56, 0.18, 12, 24),
+    new THREE.MeshStandardMaterial({ color: 0x382213, roughness: 0.96 })
   );
   dirtRim.rotation.x = Math.PI / 2;
-  dirtRim.position.set(0, 0.14, 0.2);
+  dirtRim.position.set(0.15, 0.14, 0.25);
   zoneLand.add(dirtRim);
 
-  const dugJar = createGoldJarProp(1.05, true);
-  dugJar.group.position.set(0, 0.02, 0.2);
+  // Deterministic flying dirt clods during digging strikes!
+  const dirtClods: Array<{ mesh: THREE.Mesh; vx: number; vy: number; vz: number }> = [];
+  const clodMat = new THREE.MeshStandardMaterial({ color: 0x4f331d, roughness: 0.95 });
+  const clodRng = mulberry32(616);
+  for (let i = 0; i < 8; i++) {
+    const clod = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), clodMat);
+    clod.visible = false;
+    zoneLand.add(clod);
+    dirtClods.push({
+      mesh: clod,
+      vx: (clodRng() - 0.5) * 1.4,
+      vy: 1.2 + clodRng() * 1.1,
+      vz: (clodRng() - 0.5) * 1.2,
+    });
+  }
+
+  const dugJar = createGoldJarProp(1.06, true);
+  dugJar.group.position.set(0.15, -0.45, 0.25);
   zoneLand.add(dugJar.group);
 
-  const shovel = createShovelProp();
-  shovel.position.set(-0.68, 0.14, 0.55);
-  shovel.rotation.z = 0.26;
-  zoneLand.add(shovel);
-
-  // Characters in Zone B (land deed handover -> discovery)
-  const landBuyer = new BeanCharacter({ armor: 'byzantineBlue', headgear: 'turban', expression: 'focused' });
-  landBuyer.root.position.set(-1.15, 0.14, 0.35);
-  landBuyer.root.rotation.y = Math.PI / 2 - 0.15;
+  // Buyer & Seller in Zone B
+  const landBuyer = new BeanCharacter({ armor: 'byzantineBlue', headgear: 'turban', expression: 'happySmile' });
+  landBuyer.root.position.set(-0.92, 0.14, 0.35);
+  landBuyer.root.rotation.y = Math.PI / 2 - 0.12;
   zoneLand.add(landBuyer.root);
 
-  const landSeller = new BeanCharacter({ armor: 'enemyGreen', headgear: 'turban', expression: 'neutral' });
-  landSeller.root.position.set(1.15, 0.14, 0.35);
-  landSeller.root.rotation.y = -Math.PI / 2 + 0.15;
+  // Shovel ATTACHED DIRECTLY to landBuyer.rightHandGroup!
+  const handShovel = createShovelProp();
+  handShovel.position.set(0, -0.05, 0.12);
+  handShovel.rotation.set(0.45, 0, 0);
+  handShovel.visible = false;
+  landBuyer.rightHandGroup.add(handShovel);
+
+  // Dropped shovel on ground when buyer recoils in shock!
+  const droppedShovel = createShovelProp();
+  droppedShovel.position.set(-0.55, 0.22, 0.72);
+  droppedShovel.rotation.set(Math.PI / 2, 0.35, 0.8);
+  droppedShovel.visible = false;
+  zoneLand.add(droppedShovel);
+
+  const landSeller = new BeanCharacter({ armor: 'enemyGreen', headgear: 'turban', expression: 'smugCalm' });
+  landSeller.root.position.set(0.95, 0.14, 0.35);
+  landSeller.root.rotation.y = -Math.PI / 2 + 0.12;
   zoneLand.add(landSeller.root);
 
+  // Land deed scroll ATTACHED DIRECTLY to landSeller.rightHandGroup!
   const deedScroll = createScrollMesh();
-  deedScroll.scale.setScalar(1.3);
-  deedScroll.position.set(0, 0.92, 0.35);
-  zoneLand.add(deedScroll);
+  deedScroll.scale.setScalar(1.15);
+  deedScroll.position.set(0, 0, 0.1);
+  landSeller.rightHandGroup.add(deedScroll);
 
   // =========================================================================
-  // ZONE C (x = 0, z = 11): SELLER'S COURTYARD — Honest Dispute Over the Jar
+  // ZONE C (x = 0, z = 11): CARRYING JAR ATTACHED TO ARMS → HONEST DISPUTE!
   // =========================================================================
   const zoneCourtyard = new THREE.Group();
   zoneCourtyard.position.set(0, 0, 11);
   scene.add(zoneCourtyard);
 
-  const courtFloor = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.12, 5.6), courtyardMat);
-  courtFloor.position.y = 0.06;
-  courtFloor.receiveShadow = true;
-  zoneCourtyard.add(courtFloor);
-
-  const sellerHouse = createSandstoneHouse(6.6, 4.8, 3.6, 0xead1a7);
-  sellerHouse.position.set(0, 0, -4.4);
+  const sellerHouse = createSandstoneHouse(6.6, 4.8, 3.6, 0xd4b68c);
+  sellerHouse.position.set(0, 0, -4.6);
   zoneCourtyard.add(sellerHouse);
 
-  const courtCarpet = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.2, 2.2),
-    new THREE.MeshStandardMaterial({ map: createCarpetTexture(), roughness: 0.88 })
-  );
-  courtCarpet.rotation.x = -Math.PI / 2;
-  courtCarpet.position.set(0, 0.135, 0.2);
-  zoneCourtyard.add(courtCarpet);
+  const courtFire = new CampfireSystem(33);
+  courtFire.root.position.set(2.15, 0, 1.35);
+  zoneCourtyard.add(courtFire.root);
 
-  const courtTable = createTableWithLegs(1.1, 0.56, 0.85, woodMat);
-  courtTable.position.set(0, 0.12, 0.2);
+  const courtTable = createTableWithLegs(1.15, 0.56, 0.85, woodMat);
+  courtTable.position.set(0, 0, 0.2);
   zoneCourtyard.add(courtTable);
 
-  const courtJar = createGoldJarProp(0.95, true);
-  courtJar.group.position.set(0, 0.68, 0.2);
-  zoneCourtyard.add(courtJar.group);
+  // Table jar (shown once Buyer sets it down at t >= 20.3s)
+  const courtTableJar = createGoldJarProp(0.95, true);
+  courtTableJar.group.position.set(0, 0.56, 0.2);
+  courtTableJar.group.visible = false;
+  zoneCourtyard.add(courtTableJar.group);
 
-  const courtLamp = createOilLamp(41);
-  courtLamp.group.position.set(-2.3, 0.12, -1.6);
-  zoneCourtyard.add(courtLamp.group);
-
-  const courtBuyer = new BeanCharacter({ armor: 'byzantineBlue', headgear: 'turban', expression: 'talking' });
-  courtBuyer.root.position.set(-1.18, 0.12, 0.3);
-  courtBuyer.root.rotation.y = Math.PI / 2 - 0.12;
+  const courtBuyer = new BeanCharacter({ armor: 'byzantineBlue', headgear: 'turban', expression: 'smugCalm' });
+  courtBuyer.root.position.set(-2.5, 0, 0.25);
+  courtBuyer.root.rotation.y = Math.PI / 2 - 0.1;
   zoneCourtyard.add(courtBuyer.root);
 
-  const courtSeller = new BeanCharacter({ armor: 'enemyGreen', headgear: 'turban', expression: 'worried' });
-  courtSeller.root.position.set(1.18, 0.12, 0.3);
-  courtSeller.root.rotation.y = -Math.PI / 2 + 0.12;
+  // Carry jar ATTACHED DIRECTLY to courtBuyer.chestPropGroup (hugs his arms as he walks!)
+  const carryJar = createGoldJarProp(0.86, true);
+  carryJar.group.position.set(0, -0.34, 0.08);
+  courtBuyer.chestPropGroup.add(carryJar.group);
+
+  const courtSeller = new BeanCharacter({ armor: 'enemyGreen', headgear: 'turban', expression: 'neutral' });
+  courtSeller.root.position.set(1.15, 0, 0.25);
+  courtSeller.root.rotation.y = -Math.PI / 2 + 0.1;
   zoneCourtyard.add(courtSeller.root);
 
   // =========================================================================
-  // ZONE D (x = -13, z = 12): WISE ARBITER'S PAVILION — 3-Step Solution
+  // ZONE D (x = -13, z = 12): ARBITER'S RAFTERED PAVILION INTERIOR (REF 3!)
   // =========================================================================
   const zoneArbiter = new THREE.Group();
   zoneArbiter.position.set(-13, 0, 12);
   scene.add(zoneArbiter);
 
-  const pavFloor = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.16, 6.4), courtyardMat);
-  pavFloor.position.y = 0.08;
+  // Wooden floor planks + Ornate Crimson-Gold Medallion Carpet (Ref 3!)
+  const pavFloor = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.14, 7.2), woodMat);
+  pavFloor.position.y = 0.07;
   pavFloor.receiveShadow = true;
   zoneArbiter.add(pavFloor);
 
   const pavCarpet = new THREE.Mesh(
-    new THREE.PlaneGeometry(5.6, 3.6),
-    new THREE.MeshStandardMaterial({ map: createCarpetTexture(), roughness: 0.88 })
+    new THREE.PlaneGeometry(5.6, 4.4),
+    new THREE.MeshStandardMaterial({ map: createOrnateMedallionCarpetTexture(), roughness: 0.85 })
   );
   pavCarpet.rotation.x = -Math.PI / 2;
-  pavCarpet.position.set(0, 0.175, 0.1);
+  pavCarpet.position.set(0, 0.155, 0.55);
+  pavCarpet.receiveShadow = true;
   zoneArbiter.add(pavCarpet);
 
-  // 4 sandstone columns + shaded pavilion roof
-  for (const cx of [-3.4, 3.4]) {
-    for (const cz of [-2.5, 2.5]) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 3.8, 16), sandstoneMat);
-      col.position.set(cx, 2.0, cz);
-      col.castShadow = true;
-      addInkOutline(col, 1.03);
-      zoneArbiter.add(col);
+  // Pitched Canvas Tent/Pavilion Walls + Visible Wooden Rafters (Ref 3 signature look!)
+  const canvasWallMat = new THREE.MeshStandardMaterial({
+    color: 0xc9c2b8,
+    roughness: 0.88,
+    side: THREE.DoubleSide,
+  });
+  const rafterMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.78 });
+
+  // Left & Right side walls + pitched roof slopes
+  for (const side of [-1, 1]) {
+    const sideWall = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 2.7), canvasWallMat);
+    sideWall.position.set(side * 4.2, 1.45, 0);
+    sideWall.rotation.y = side * -Math.PI / 2;
+    zoneArbiter.add(sideWall);
+
+    const roofSlope = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 4.6), canvasWallMat);
+    roofSlope.position.set(side * 2.15, 3.65, 0);
+    roofSlope.rotation.y = side * -Math.PI / 2;
+    roofSlope.rotation.x = side * 0.44;
+    zoneArbiter.add(roofSlope);
+
+    // Visible wooden roof rafters spaced every 1.4m (Ref 3!)
+    for (let rz = -2.8; rz <= 2.81; rz += 1.4) {
+      const rafter = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 4.65, 8), rafterMat);
+      rafter.position.set(side * 2.1, 3.58, rz);
+      rafter.rotation.z = side * 1.13;
+      zoneArbiter.add(rafter);
     }
   }
-  const pavRoof = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.32, 5.8), sandstoneMat);
-  pavRoof.position.y = 4.02;
-  pavRoof.castShadow = true;
-  addEdgeLines(pavRoof, 0x3b2a1a, 0.38);
-  zoneArbiter.add(pavRoof);
+  // Center wooden ridge beam along ceiling apex
+  const ridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 7.4), rafterMat);
+  ridgeBeam.position.set(0, 4.55, 0);
+  zoneArbiter.add(ridgeBeam);
 
-  // Low center majelis table with the glowing Gold Jar
+  // Rear wall with OPEN DOORWAY showing twilight sky & distant hills outside (Ref 3!)
+  const backLeftWall = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.6, 0.18), canvasWallMat);
+  backLeftWall.position.set(-2.8, 1.85, -3.5);
+  zoneArbiter.add(backLeftWall);
+  const backRightWall = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.6, 0.18), canvasWallMat);
+  backRightWall.position.set(2.8, 1.85, -3.5);
+  zoneArbiter.add(backRightWall);
+  const backHeader = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.5, 0.18), canvasWallMat);
+  backHeader.position.set(0, 3.75, -3.5);
+  zoneArbiter.add(backHeader);
+
+  // Decorative wooden doorway frame + hanging plaque (Ref 3!)
+  const doorPlaque = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.42, 0.08), woodMat);
+  doorPlaque.position.set(0, 3.15, -3.38);
+  addEdgeLines(doorPlaque, 0x1e130c, 0.5);
+  zoneArbiter.add(doorPlaque);
+
+  // Glowing Charcoal Brazier on left (Ref 3 left corner!) + Interior warm lighting
+  const brazier = createGlowingBrazier();
+  brazier.group.position.set(-2.45, 0.14, 0.95);
+  zoneArbiter.add(brazier.group);
+
+  const pavFillLight = new THREE.PointLight(0xffd296, 2.4, 12.0, 1.4);
+  pavFillLight.position.set(0.5, 3.4, 1.2);
+  zoneArbiter.add(pavFillLight);
+
+  // Wooden chest & scroll stack on right side (Ref 3 interior dressing)
+  const sideChest = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.65, 0.65), woodMat);
+  sideChest.position.set(2.85, 0.46, -1.85);
+  addEdgeLines(sideChest, 0x1e130c, 0.5);
+  zoneArbiter.add(sideChest);
+
+  // Center low table + Gold Jar
   const pavTable = createTableWithLegs(1.25, 0.52, 0.85, woodMat);
-  pavTable.position.set(0, 0.16, 0.35);
+  pavTable.position.set(0, 0.14, 0.35);
   zoneArbiter.add(pavTable);
 
   const pavJar = createGoldJarProp(0.95, true);
-  pavJar.group.position.set(0, 0.68, 0.35);
+  pavJar.group.position.set(0, 0.66, 0.35);
   zoneArbiter.add(pavJar.group);
 
-  // Wise Arbiter standing center-back
-  const arbiter = new BeanCharacter({ armor: 'peasantBrown', headgear: 'turban', expression: 'focused' });
+  // Arbiter, Buyer, Seller, Son, Daughter, Villager
+  const arbiter = new BeanCharacter({ armor: 'peasantBrown', headgear: 'turban', expression: 'smugCalm' });
   addWiseElderDetails(arbiter);
-  arbiter.root.position.set(0, 0.16, -0.95);
-  arbiter.root.rotation.y = 0;
+  arbiter.root.position.set(0, 0.14, -0.95);
   zoneArbiter.add(arbiter.root);
 
-  // Buyer (left) & Seller (right)
-  const pavBuyer = new BeanCharacter({ armor: 'byzantineBlue', headgear: 'turban', expression: 'neutral' });
-  pavBuyer.root.position.set(-1.35, 0.16, 0.45);
+  const pavBuyer = new BeanCharacter({ armor: 'byzantineBlue', headgear: 'turban', expression: 'worried' });
+  pavBuyer.root.position.set(-1.32, 0.14, 0.45);
   pavBuyer.root.rotation.y = Math.PI * 0.38;
   zoneArbiter.add(pavBuyer.root);
 
-  const pavSeller = new BeanCharacter({ armor: 'enemyGreen', headgear: 'turban', expression: 'neutral' });
-  pavSeller.root.position.set(1.35, 0.16, 0.45);
+  const pavSeller = new BeanCharacter({ armor: 'enemyGreen', headgear: 'turban', expression: 'worried' });
+  pavSeller.root.position.set(1.32, 0.14, 0.45);
   pavSeller.root.rotation.y = -Math.PI * 0.38;
   zoneArbiter.add(pavSeller.root);
 
-  // Son (beside Buyer) & Daughter (beside Seller) — appear when Arbiter asks about children!
-  const son = new BeanCharacter({ armor: 'byzantineBlue', headgear: 'hairCap', expression: 'neutral' });
+  // Charity pouch ATTACHED DIRECTLY to pavSeller.rightHandGroup (shown in Step 3!)
+  const handCharityPouch = createCharityPouch();
+  handCharityPouch.position.set(0, -0.04, 0.12);
+  handCharityPouch.visible = false;
+  pavSeller.rightHandGroup.add(handCharityPouch);
+
+  const son = new BeanCharacter({ armor: 'byzantineBlue', headgear: 'hairCap', expression: 'happySmile' });
   son.root.scale.setScalar(0.82);
-  son.root.position.set(-2.15, 0.16, 0.85);
+  son.root.position.set(-2.05, 0.14, 0.95);
   son.root.rotation.y = 0.25;
   zoneArbiter.add(son.root);
 
-  const daughter = new BeanCharacter({ armor: 'enemyGreen', headgear: 'none', expression: 'neutral' });
+  const daughter = new BeanCharacter({ armor: 'enemyGreen', headgear: 'none', expression: 'happySmile' });
   addModestHeadscarf(daughter, 0xf2b5a7);
   daughter.root.scale.setScalar(0.8);
-  daughter.root.position.set(2.15, 0.16, 0.85);
+  daughter.root.position.set(2.05, 0.14, 0.95);
   daughter.root.rotation.y = -0.25;
   zoneArbiter.add(daughter.root);
 
-  // Festive golden wedding arch (rises during Point 1: Nikahkan Mereka)
+  // Golden Wedding Arch (Step 1)
   const weddingArch = new THREE.Group();
-  const archGeo = new THREE.TorusGeometry(1.15, 0.08, 12, 32, Math.PI);
-  const archMat = new THREE.MeshStandardMaterial({
-    color: 0xf59e0b,
-    roughness: 0.35,
-    metalness: 0.6,
-    emissive: 0x92400e,
-    emissiveIntensity: 0.35,
-  });
-  const archMesh = new THREE.Mesh(archGeo, archMat);
+  const archMesh = new THREE.Mesh(
+    new THREE.TorusGeometry(1.12, 0.08, 12, 32, Math.PI),
+    new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      roughness: 0.3,
+      metalness: 0.72,
+      emissive: 0xb45309,
+      emissiveIntensity: 0.45,
+    })
+  );
   archMesh.position.set(0, 1.25, 1.35);
   weddingArch.add(archMesh);
   weddingArch.scale.setScalar(0.001);
   zoneArbiter.add(weddingArch);
 
-  // Villager in need + charity pouch (for Point 3: Sedekahkan Sebagian)
-  const villager = new BeanCharacter({ armor: 'peasantBrown', headgear: 'hairCap', expression: 'neutral' });
-  villager.root.position.set(2.65, 0.16, 1.65);
+  // Villager in need (Step 3)
+  const villager = new BeanCharacter({ armor: 'peasantBrown', headgear: 'hairCap', expression: 'happySmile' });
+  villager.root.position.set(2.42, 0.14, 1.55);
   villager.root.rotation.y = -Math.PI * 0.62;
   zoneArbiter.add(villager.root);
 
-  const charityPouch = createCharityPouch();
-  charityPouch.position.set(1.85, 0.92, 1.55);
-  charityPouch.visible = false;
-  zoneArbiter.add(charityPouch);
-
   // =========================================================================
-  // ZONE E (x = 0, z = 23): GOLDEN CLIMAX & REFLECTIVE OUTRO PLAZA
+  // ZONE E (x = 0, z = 23): MOONLIT CAMPFIRE PLAZA OUTRO
   // =========================================================================
   const zoneOutro = new THREE.Group();
   zoneOutro.position.set(0, 0, 23);
   scene.add(zoneOutro);
 
-  const outroFloor = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 5.0, 0.16, 36), courtyardMat);
-  outroFloor.position.y = 0.08;
-  outroFloor.receiveShadow = true;
-  zoneOutro.add(outroFloor);
+  const outroFire = new CampfireSystem(44);
+  outroFire.root.position.set(-2.05, 0, 1.65);
+  zoneOutro.add(outroFire.root);
 
-  // Hero sandstone plinth + glowing Guci Emas
-  const heroPlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.68, 0.72, 24), sandstoneMat);
-  heroPlinth.position.set(0, 0.44, 0);
+  const heroPlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.66, 0.72, 24), sandstoneMat);
+  heroPlinth.position.set(0, 0.36, 0);
   heroPlinth.castShadow = true;
   heroPlinth.receiveShadow = true;
   addInkOutline(heroPlinth, 1.035);
   zoneOutro.add(heroPlinth);
 
   const heroJar = createGoldJarProp(1.22, true);
-  heroJar.group.position.set(0, 0.80, 0);
+  heroJar.group.position.set(0, 0.72, 0);
   zoneOutro.add(heroJar.group);
 
-  const outroBuyer = new BeanCharacter({ armor: 'byzantineBlue', headgear: 'turban', expression: 'focused' });
-  outroBuyer.root.position.set(-1.18, 0.16, 0.25);
+  const outroBuyer = new BeanCharacter({ armor: 'byzantineBlue', headgear: 'turban', expression: 'happySmile' });
+  outroBuyer.root.position.set(-1.15, 0, 0.25);
   outroBuyer.root.rotation.y = 0.28;
   zoneOutro.add(outroBuyer.root);
 
-  const outroSeller = new BeanCharacter({ armor: 'enemyGreen', headgear: 'turban', expression: 'focused' });
-  outroSeller.root.position.set(1.18, 0.16, 0.25);
+  const outroSeller = new BeanCharacter({ armor: 'enemyGreen', headgear: 'turban', expression: 'happySmile' });
+  outroSeller.root.position.set(1.15, 0, 0.25);
   outroSeller.root.rotation.y = -0.28;
   zoneOutro.add(outroSeller.root);
 
-  const outroArbiter = new BeanCharacter({ armor: 'peasantBrown', headgear: 'turban', expression: 'neutral' });
+  const outroArbiter = new BeanCharacter({ armor: 'peasantBrown', headgear: 'turban', expression: 'happySmile' });
   addWiseElderDetails(outroArbiter);
-  outroArbiter.root.position.set(0, 0.16, -1.45);
+  outroArbiter.root.position.set(0, 0, -1.45);
   zoneOutro.add(outroArbiter.root);
 
-  const outroSon = new BeanCharacter({ armor: 'byzantineBlue', headgear: 'hairCap', expression: 'neutral' });
+  const outroSon = new BeanCharacter({ armor: 'byzantineBlue', headgear: 'hairCap', expression: 'happySmile' });
   outroSon.root.scale.setScalar(0.8);
-  outroSon.root.position.set(-2.05, 0.16, -0.55);
+  outroSon.root.position.set(-1.95, 0, -0.55);
   outroSon.root.rotation.y = 0.45;
   zoneOutro.add(outroSon.root);
 
-  const outroDaughter = new BeanCharacter({ armor: 'enemyGreen', headgear: 'none', expression: 'neutral' });
+  const outroDaughter = new BeanCharacter({ armor: 'enemyGreen', headgear: 'none', expression: 'happySmile' });
   addModestHeadscarf(outroDaughter, 0xf2b5a7);
   outroDaughter.root.scale.setScalar(0.78);
-  outroDaughter.root.position.set(2.05, 0.16, -0.55);
+  outroDaughter.root.position.set(1.95, 0, -0.55);
   outroDaughter.root.rotation.y = -0.45;
   zoneOutro.add(outroDaughter.root);
 
-  // Decorative palms & trees connecting all zones in the continuous oasis village
-  const decoCoords: Array<[number, number, 'palm' | 'tree', number]> = [
-    [-6.5, -3.5, 'palm', 101],
-    [6.8, -3.8, 'palm', 102],
-    [-6.2, 7.2, 'tree', 103],
-    [6.4, 7.5, 'palm', 104],
-    [-6.0, 17.5, 'palm', 105],
-    [6.2, 17.5, 'tree', 106],
-    [-4.8, 20.5, 'palm', 107],
-    [4.8, 20.5, 'palm', 108],
-    [0, 18.2, 'tree', 109],
-  ];
-  for (const [dx, dz, kind, seed] of decoCoords) {
-    const prop = kind === 'palm' ? createDatePalm(4.8, seed) : createRoundedTree(3.2, 0x4d8b31);
-    prop.position.set(dx, 0, dz);
-    scene.add(prop);
-  }
-
-  // Deterministic floating golden sparkle motes around Hero Jar & Dug Jar
+  // Floating golden sparkle motes around all Gold Jars
   const particleTex = createSoftParticleTexture();
   const sparkles: Array<{ sp: THREE.Sprite; baseX: number; baseY: number; baseZ: number; phase: number }> = [];
   const sparkleRng = mulberry32(7711);
   const sparkleCenters: Array<[number, number, number]> = [
-    [0, 1.15, 0],        // Zone A2
-    [13, 0.65, -1.8],    // Zone B
-    [0, 1.25, 11.2],     // Zone C
-    [-13, 1.25, 12.35],  // Zone D
-    [0, 1.45, 23],       // Zone E
+    [0, 1.15, 0.1],
+    [13.15, 0.65, -1.75],
+    [0, 1.25, 11.2],
+    [-13, 1.25, 12.35],
+    [0, 1.45, 23],
   ];
   for (const [cx, cy, cz] of sparkleCenters) {
     for (let i = 0; i < 8; i++) {
@@ -823,13 +1060,13 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
           map: particleTex,
           color: 0xfde047,
           transparent: true,
-          opacity: 0.78,
+          opacity: 0.8,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         })
       );
       const a = sparkleRng() * Math.PI * 2;
-      const r = 0.25 + sparkleRng() * 0.55;
+      const r = 0.22 + sparkleRng() * 0.52;
       sp.position.set(cx + Math.cos(a) * r, cy + sparkleRng() * 0.8, cz + Math.sin(a) * r);
       scene.add(sp);
       sparkles.push({
@@ -843,22 +1080,22 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
   }
 
   // =========================================================================
-  // COMIC SPEECH BUBBLES (HUD-safe headroom y = 2.08-2.22, zero HUD overlap!)
+  // COMIC SPEECH BUBBLES (Staggered for 9:16 — ZERO edge clipping, ZERO HUD overlap!)
   // =========================================================================
   const bTwistLeft = createSpeechBubbleSprite('AMBIL SAJA', 'EMAS INI!', '#1D4ED8', 'left');
-  bTwistLeft.position.set(-0.42, 2.55, 0.15);
+  bTwistLeft.position.set(-0.38, 2.52, 0.15);
   scene.add(bTwistLeft);
 
   const bTwistRight = createSpeechBubbleSprite('TIDAK! INI', 'BUKAN HAKKU!', '#B91C1C', 'right');
-  bTwistRight.position.set(0.42, 2.02, 0.15);
+  bTwistRight.position.set(0.38, 1.98, 0.15);
   scene.add(bTwistRight);
 
   const bBuyerRefuse = createSpeechBubbleSprite('AKU HANYA BELI', 'TANAH, BUKAN EMAS!', '#1D4ED8', 'left');
-  bBuyerRefuse.position.set(-0.55, 2.18, 11.3);
+  bBuyerRefuse.position.set(-0.45, 2.16, 11.25);
   scene.add(bBuyerRefuse);
 
   const bSellerRefuse = createSpeechBubbleSprite('TANAH & ISINYA', 'SUDAH MILIKMU!', '#15803D', 'right');
-  bSellerRefuse.position.set(0.55, 2.18, 11.3);
+  bSellerRefuse.position.set(0.45, 2.16, 11.25);
   scene.add(bSellerRefuse);
 
   const bArbiterAsk = createSpeechBubbleSprite('APAKAH KALIAN', 'MEMILIKI ANAK?', '#B45309', 'center');
@@ -866,11 +1103,11 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
   scene.add(bArbiterAsk);
 
   const bHasSon = createSpeechBubbleSprite('AKU PUNYA', 'ANAK LAKI-LAKI!', '#1D4ED8', 'left');
-  bHasSon.position.set(-13.45, 2.58, 12.45);
+  bHasSon.position.set(-13.38, 2.55, 12.45);
   scene.add(bHasSon);
 
   const bHasDaughter = createSpeechBubbleSprite('AKU PUNYA', 'ANAK PEREMPUAN!', '#15803D', 'right');
-  bHasDaughter.position.set(-12.55, 2.04, 12.45);
+  bHasDaughter.position.set(-12.62, 2.02, 12.45);
   scene.add(bHasDaughter);
 
   const bSol1 = createSpeechBubbleSprite('1. NIKAHKAN', 'ANAK KALIAN!', '#B45309', 'center');
@@ -882,135 +1119,135 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
   scene.add(bSol2);
 
   const bSol3 = createSpeechBubbleSprite('3. SEDEKAHKAN', 'SEBAGIANNYA!', '#B91C1C', 'right');
-  bSol3.position.set(-11.1, 2.15, 13.55);
+  bSol3.position.set(-11.2, 2.15, 13.55);
   scene.add(bSol3);
 
   const speechCues: SpeechBubbleCue[] = [
-    { sp: bTwistLeft, start: 5.3, end: 8.6, width: 1.48 },
-    { sp: bTwistRight, start: 6.1, end: 8.6, width: 1.48 },
-    { sp: bBuyerRefuse, start: 20.6, end: 24.1, width: 1.65 },
-    { sp: bSellerRefuse, start: 24.5, end: 30.2, width: 1.65 },
-    { sp: bArbiterAsk, start: 34.9, end: 38.5, width: 1.65 },
-    { sp: bHasSon, start: 38.9, end: 41.3, width: 1.52 },
-    { sp: bHasDaughter, start: 41.1, end: 43.3, width: 1.52 },
-    { sp: bSol1, start: 43.7, end: 46.5, width: 1.68 },
-    { sp: bSol2, start: 46.7, end: 49.0, width: 1.68 },
-    { sp: bSol3, start: 49.2, end: 51.3, width: 1.62 },
+    { sp: bTwistLeft, start: 5.3, end: 8.6, width: 1.44 },
+    { sp: bTwistRight, start: 6.1, end: 8.6, width: 1.44 },
+    { sp: bBuyerRefuse, start: 20.6, end: 24.1, width: 1.56 },
+    { sp: bSellerRefuse, start: 24.5, end: 30.2, width: 1.56 },
+    { sp: bArbiterAsk, start: 34.9, end: 38.5, width: 1.62 },
+    { sp: bHasSon, start: 38.9, end: 41.3, width: 1.46 },
+    { sp: bHasDaughter, start: 41.1, end: 43.3, width: 1.46 },
+    { sp: bSol1, start: 43.7, end: 46.5, width: 1.64 },
+    { sp: bSol2, start: 46.7, end: 49.0, width: 1.64 },
+    { sp: bSol3, start: 49.2, end: 51.3, width: 1.58 },
   ];
 
   // =========================================================================
-  // FAST-BEAT CAMERA CHOREOGRAPHY (Zero slow creeping zooms, zero hard cuts!)
+  // FAST-BEAT CAMERA CHOREOGRAPHY (Refined 9:16 portrait margins!)
   // =========================================================================
   const cameraBeats: CameraBeat[] = [
-    // Beat 1 (0.0-3.3s): Greedy men fighting over gold chest (Zone A1)
+    // Beat 1 (0.0-3.3s): Hook — Greedy Tug-of-War over chest beside campfire
     {
       start: 0.0,
       end: 3.3,
       transDur: 0.5,
-      posStart: [-12.0, 2.15, 5.4],
-      posEnd: [-11.8, 2.05, 5.1],
+      posStart: [-12.0, 2.15, 6.2],
+      posEnd: [-11.8, 2.05, 5.85],
       lookStart: [-12.0, 1.05, 0.15],
       lookEnd: [-12.0, 1.05, 0.15],
     },
-    // Beat 2 (3.3-8.8s): Whip-pan to honest men refusing the glowing Gold Jar (Zone A2)
+    // Beat 2 (3.3-8.8s): Twist — Honest men pushing Gold Jar away with sweat-panic!
     {
       start: 3.3,
       end: 8.8,
       transDur: 0.72,
-      arcLiftY: 0.85,
+      arcLiftY: 0.9,
       posStart: [0.0, 2.35, 6.95],
       posEnd: [0.0, 2.25, 6.65],
-      lookStart: [0.0, 1.25, 0.0],
-      lookEnd: [0.0, 1.28, 0.0],
+      lookStart: [0.0, 1.25, 0.1],
+      lookEnd: [0.0, 1.28, 0.1],
     },
-    // Beat 3 (8.8-12.9s): Aerial swoop to the purchased farmland (Zone B)
+    // Beat 3 (8.8-12.4s): Farmland purchase — Seller handing deed scroll to Buyer
     {
       start: 8.8,
-      end: 12.9,
+      end: 12.4,
       transDur: 0.82,
-      arcLiftY: 2.2,
-      posStart: [13.0, 2.65, 3.6],
-      posEnd: [13.0, 2.45, 3.3],
-      lookStart: [13.0, 1.05, -1.7],
-      lookEnd: [13.0, 1.0, -1.7],
+      arcLiftY: 2.1,
+      posStart: [13.0, 2.45, 4.1],
+      posEnd: [13.0, 2.32, 3.8],
+      lookStart: [13.0, 1.08, -1.65],
+      lookEnd: [13.0, 1.05, -1.65],
     },
-    // Beat 4 (12.9-16.4s): Swoop close to the newly discovered Gold Jar in the soil
+    // Beat 4 (12.4-16.4s): Digging action → Shock discovery of the Gold Jar!
     {
-      start: 12.9,
+      start: 12.4,
       end: 16.4,
-      transDur: 0.65,
-      posStart: [12.35, 1.85, 2.25],
-      posEnd: [12.5, 1.75, 2.0],
-      lookStart: [12.75, 0.82, -1.75],
-      lookEnd: [12.82, 0.78, -1.75],
+      transDur: 0.62,
+      posStart: [12.35, 1.95, 2.65],
+      posEnd: [12.6, 1.85, 2.45],
+      lookStart: [12.85, 0.88, -1.75],
+      lookEnd: [12.88, 0.88, -1.75],
     },
-    // Beat 5 (16.4-20.5s): Swoop to Seller's courtyard as Buyer brings the Gold Jar
+    // Beat 5 (16.4-20.5s): Tracking Buyer striding along dusk grass path hugging the Gold Jar!
     {
       start: 16.4,
       end: 20.5,
-      transDur: 0.82,
-      arcLiftY: 2.0,
-      posStart: [0.0, 2.35, 16.9],
-      posEnd: [0.0, 2.15, 16.4],
-      lookStart: [0.0, 1.12, 11.2],
+      transDur: 0.78,
+      arcLiftY: 1.8,
+      posStart: [-1.4, 2.05, 16.6],
+      posEnd: [0.0, 2.15, 16.8],
+      lookStart: [-1.2, 1.08, 11.2],
       lookEnd: [0.0, 1.12, 11.2],
     },
-    // Beat 6 (20.5-24.3s): Frame Buyer arguing "Aku hanya beli tanah, bukan emasnya!"
+    // Beat 6 (20.5-24.3s): Buyer arguing "Aku hanya beli tanah, bukan emasnya!"
     {
       start: 20.5,
       end: 24.3,
-      transDur: 0.6,
-      posStart: [-0.85, 1.92, 15.65],
-      posEnd: [-0.75, 1.92, 15.5],
-      lookStart: [-0.55, 1.22, 11.25],
-      lookEnd: [-0.55, 1.22, 11.25],
+      transDur: 0.58,
+      posStart: [-0.65, 1.98, 16.2],
+      posEnd: [-0.55, 1.96, 16.0],
+      lookStart: [-0.45, 1.2, 11.25],
+      lookEnd: [-0.45, 1.2, 11.25],
     },
-    // Beat 7 (24.3-30.4s): Pan to Seller refusing "Tanah & isinya sudah milikmu!"
+    // Beat 7 (24.3-30.4s): Seller recoiling with sweat-panic "Tanah & isinya sudah milikmu!"
     {
       start: 24.3,
       end: 30.4,
-      transDur: 0.62,
-      posStart: [0.85, 1.95, 15.65],
-      posEnd: [0.55, 1.95, 15.8],
-      lookStart: [0.45, 1.22, 11.25],
-      lookEnd: [0.25, 1.22, 11.25],
+      transDur: 0.58,
+      posStart: [0.65, 1.98, 16.2],
+      posEnd: [0.35, 1.98, 16.4],
+      lookStart: [0.45, 1.2, 11.25],
+      lookEnd: [0.25, 1.2, 11.25],
     },
-    // Beat 8 (30.4-34.7s): Aerial swoop to Wise Arbiter's shaded pavilion (Zone D)
+    // Beat 8 (30.4-34.7s): Enter Arbiter's Raftered Pavilion Interior (Ref 3 framing!)
     {
       start: 30.4,
       end: 34.7,
-      transDur: 0.85,
-      arcLiftY: 1.9,
-      posStart: [-13.0, 2.45, 18.4],
-      posEnd: [-13.0, 2.25, 18.0],
-      lookStart: [-13.0, 1.15, 12.1],
-      lookEnd: [-13.0, 1.15, 12.1],
+      transDur: 0.82,
+      arcLiftY: 1.2,
+      posStart: [-13.0, 2.15, 17.9],
+      posEnd: [-13.0, 2.05, 17.5],
+      lookStart: [-13.0, 1.25, 11.8],
+      lookEnd: [-13.0, 1.25, 11.8],
     },
-    // Beat 9 (34.7-38.7s): Push in on Wise Arbiter asking "Apakah kalian punya anak?"
+    // Beat 9 (34.7-38.7s): Arbiter leans forward asking "Apakah kalian memiliki anak?"
     {
       start: 34.7,
       end: 38.7,
-      transDur: 0.62,
-      posStart: [-13.0, 1.92, 16.0],
+      transDur: 0.6,
+      posStart: [-13.0, 1.92, 16.1],
       posEnd: [-13.0, 1.88, 15.8],
-      lookStart: [-13.0, 1.25, 11.15],
-      lookEnd: [-13.0, 1.25, 11.15],
+      lookStart: [-13.0, 1.26, 11.15],
+      lookEnd: [-13.0, 1.26, 11.15],
     },
-    // Beat 10 (38.7-43.4s): Wide pavilion shot framing Son (left) & Daughter (right)
+    // Beat 10 (38.7-43.4s): Wide pavilion framing Son (left) & Daughter (right)
     {
       start: 38.7,
       end: 43.4,
-      transDur: 0.65,
-      posStart: [-13.0, 2.15, 18.8],
-      posEnd: [-13.0, 2.12, 18.6],
-      lookStart: [-13.0, 1.18, 12.45],
-      lookEnd: [-13.0, 1.18, 12.45],
+      transDur: 0.62,
+      posStart: [-13.0, 2.15, 18.6],
+      posEnd: [-13.0, 2.12, 18.4],
+      lookStart: [-13.0, 1.2, 12.45],
+      lookEnd: [-13.0, 1.2, 12.45],
     },
-    // Beat 11 (43.4-46.6s): Solution Step 1 — Nikahkan anak mereka (wedding arch)
+    // Beat 11 (43.4-46.6s): Solution Step 1 — Nikahkan anak mereka
     {
       start: 43.4,
       end: 46.6,
-      transDur: 0.6,
+      transDur: 0.58,
       posStart: [-13.0, 1.95, 17.5],
       posEnd: [-13.0, 1.92, 17.3],
       lookStart: [-13.0, 1.2, 13.1],
@@ -1020,34 +1257,34 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
     {
       start: 46.6,
       end: 49.1,
-      transDur: 0.58,
-      posStart: [-13.0, 1.9, 16.7],
-      posEnd: [-13.0, 1.85, 16.5],
+      transDur: 0.56,
+      posStart: [-13.0, 1.9, 16.8],
+      posEnd: [-13.0, 1.86, 16.5],
       lookStart: [-13.0, 1.15, 12.35],
       lookEnd: [-13.0, 1.15, 12.35],
     },
-    // Beat 13 (49.1-51.4s): Solution Step 3 — Sedekahkan sebagian ke warga yang membutuhkan
+    // Beat 13 (49.1-51.4s): Solution Step 3 — Sedekahkan sebagiannya (pouch attached to hand!)
     {
       start: 49.1,
       end: 51.4,
-      transDur: 0.58,
-      posStart: [-10.9, 1.95, 17.5],
-      posEnd: [-10.8, 1.92, 17.3],
-      lookStart: [-11.1, 1.15, 13.5],
-      lookEnd: [-11.1, 1.15, 13.5],
+      transDur: 0.56,
+      posStart: [-11.0, 1.95, 17.4],
+      posEnd: [-10.9, 1.92, 17.2],
+      lookStart: [-11.15, 1.15, 13.45],
+      lookEnd: [-11.15, 1.15, 13.45],
     },
-    // Beat 14 (51.4-58.0s): Swoop to Golden Climax Plaza — Two honest men & glowing jar
+    // Beat 14 (51.4-58.0s): Moonlit Campfire Plaza — Two honest men & glowing jar
     {
       start: 51.4,
       end: 58.0,
       transDur: 0.85,
-      arcLiftY: 2.1,
-      posStart: [0.0, 2.25, 28.8],
-      posEnd: [0.0, 2.1, 28.4],
+      arcLiftY: 2.0,
+      posStart: [0.0, 2.25, 29.0],
+      posEnd: [0.0, 2.1, 28.5],
       lookStart: [0.0, 1.15, 23.0],
       lookEnd: [0.0, 1.15, 23.0],
     },
-    // Beat 15 (58.0-62.3s): Hero close-up on the glowing Gold Jar on sandstone plinth
+    // Beat 15 (58.0-62.3s): Hero close-up on the glowing Gold Jar
     {
       start: 58.0,
       end: 62.3,
@@ -1070,99 +1307,211 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
   ];
 
   // =========================================================================
-  // DETERMINISTIC PER-FRAME UPDATE (100% driven by time t = frame / 30)
+  // DETERMINISTIC PER-FRAME ACTING & NARRATIVE CHOREOGRAPHY
   // =========================================================================
   const update = (t: number) => {
     applyFastBeatCamera(camera, t, cameraBeats);
     animateSpeechBubbles(speechCues, t);
 
-    // 1. Zone A1 (Greedy hook)
-    greedyA.setThrowHandsUp(t, 0.0);
-    greedyB.setThrowHandsUp(t, 1.8);
-    greedyChest.rotation.y = Math.sin(t * 7.0) * 0.06;
+    // Campfires & lamps
+    greedyFire.update(t, 0);
+    twistFire.update(t, 0);
+    courtFire.update(t, 0);
+    outroFire.update(t, 0);
+    landLamp.update(t);
+    brazier.light.intensity = 3.0 + Math.sin(t * 7.5) * 0.45;
 
-    // 2. Zone A2 (Twist: both pushing Gold Jar away)
-    twistBuyer.setHandOver(t, 0.2);
-    twistSeller.setThrowHandsUp(t, 1.1);
-    twistJar.group.position.x = Math.sin(t * 2.6) * 0.14;
-    twistJar.coinsGroup.rotation.y = t * 0.5;
+    // -----------------------------------------------------------------------
+    // 1. ZONE A1 (0.0-3.3s): Dynamic Tug-of-War over Gold Chest!
+    // -----------------------------------------------------------------------
+    const tugShift = Math.sin(t * 9.5) * 0.14;
+    greedyA.setTugOfWar(t, 0.0);
+    greedyB.setTugOfWar(t, Math.PI);
+    greedyA.root.position.x = -0.82 + tugShift;
+    greedyB.root.position.x = 0.82 + tugShift;
+    greedyChest.position.x = tugShift * 1.15;
+    greedyChest.rotation.z = tugShift * 0.55;
 
-    // 3. Zone B (Land purchase -> discovery of Gold Jar)
-    if (t < 12.8) {
-      landBuyer.setHandOver(t, 0.0);
-      landSeller.setHandOver(t, 1.5);
-      deedScroll.visible = true;
-      deedScroll.position.y = 0.92 + Math.sin(t * 3.0) * 0.04;
-      dugJar.group.position.y = -0.35; // still buried
+    // -----------------------------------------------------------------------
+    // 2. ZONE A2 (3.3-8.8s): Alternating Push-Away & Sweat-Panic!
+    // -----------------------------------------------------------------------
+    if (t < 6.0) {
+      // Buyer pushes jar toward Seller -> Seller recoils in sweatPanic!
+      twistBuyer.setExpression('talking');
+      twistBuyer.setHandOver(t, 0.0);
+      twistBuyer.root.position.x = -0.96;
+
+      twistSeller.setExpression('sweatPanic');
+      twistSeller.setShockRecoil(t, 0.4);
+      twistSeller.root.position.x = 1.24;
+      twistJar.group.position.x = 0.24;
     } else {
-      deedScroll.visible = false;
+      // Seller actively refuses & pushes jar back -> Buyer recoils in sweatPanic!
+      twistSeller.setExpression('sweatPanic');
+      twistSeller.setRefusePush(t, 0.2);
+      twistSeller.root.position.x = 1.05;
+
+      twistBuyer.setExpression('sweatPanic');
+      twistBuyer.setRefusePush(t, 1.8);
+      twistBuyer.root.position.x = -1.2;
+      twistJar.group.position.x = -0.22;
+    }
+    twistJar.coinsGroup.rotation.y = t * 0.6;
+
+    // -----------------------------------------------------------------------
+    // 3. ZONE B (8.8-16.4s): Deed Handover → Literal Digging → Shock Discovery!
+    // -----------------------------------------------------------------------
+    if (t < 12.4) {
+      // Handing over the land deed scroll (attached to Seller's right hand!)
+      landSeller.root.visible = true;
+      deedScroll.visible = true;
+      handShovel.visible = false;
+      droppedShovel.visible = false;
+      dugJar.group.position.y = -0.55; // buried underground
+
+      landBuyer.root.position.set(-0.92, 0.14, 0.35);
+      landBuyer.setExpression('happySmile');
+      landBuyer.setHandOver(t, 0.0);
+
+      landSeller.setExpression('smugCalm');
+      landSeller.setHandOver(t, 0.9);
+      for (const c of dirtClods) c.mesh.visible = false;
+    } else if (t < 14.5) {
+      // LITERAL DIGGING ACTION! Shovel attached to Buyer's right hand!
       landSeller.root.visible = false;
-      const reveal = springOut(t, 13.0, 0.75);
-      dugJar.group.position.y = -0.35 + reveal * 0.48;
-      landBuyer.root.position.set(-0.88, 0.14, 0.35);
-      landBuyer.setExpression('worried');
-      landBuyer.setInspectLean(t, 0.0);
+      deedScroll.visible = false;
+      handShovel.visible = true;
+      droppedShovel.visible = false;
+
+      landBuyer.root.position.set(-0.68, 0.14, 0.28);
+      landBuyer.setExpression('focused');
+      landBuyer.setDigAction(t - 12.4, 0.0);
+
+      // Soil pit deepens slightly & jar rim starts peeking out!
+      const digProgress = THREE.MathUtils.clamp((t - 12.4) / 2.1, 0, 1);
+      dugJar.group.position.y = THREE.MathUtils.lerp(-0.55, -0.18, digProgress);
+
+      // Flying dirt clods burst on each shovel strike!
+      const strikeCycle = (((t - 12.4) * 1.45) % 1 + 1) % 1;
+      const burstU = THREE.MathUtils.clamp((strikeCycle - 0.62) / 0.36, 0, 1);
+      for (const c of dirtClods) {
+        c.mesh.visible = strikeCycle > 0.62;
+        c.mesh.position.set(
+          0.12 + c.vx * burstU,
+          0.22 + c.vy * burstU - 2.4 * burstU * burstU,
+          0.25 + c.vz * burstU
+        );
+      }
+    } else {
+      // SHOCK DISCOVERY! Jar bursts upward with golden light, Buyer recoils with O O eyes!
+      landSeller.root.visible = false;
+      handShovel.visible = false;
+      droppedShovel.visible = true;
+      for (const c of dirtClods) c.mesh.visible = false;
+
+      const popU = springOut(t, 14.5, 0.6);
+      dugJar.group.position.y = -0.18 + popU * 0.36;
+      dugJar.coinsGroup.rotation.y = t * 1.2;
+
+      const recoilU = THREE.MathUtils.clamp((t - 14.5) / 0.35, 0, 1);
+      landBuyer.root.position.set(THREE.MathUtils.lerp(-0.68, -1.16, recoilU), 0.14, 0.38);
+      landBuyer.setExpression('shocked');
+      landBuyer.setShockRecoil(t, 0.0);
     }
 
-    // 4. Zone C (Courtyard honest dispute)
-    if (t < 20.5) {
-      const walkU = THREE.MathUtils.clamp((t - 16.6) / 3.2, 0, 1);
-      courtBuyer.root.position.x = THREE.MathUtils.lerp(-2.5, -1.18, walkU);
-      if (walkU < 0.98) {
-        courtBuyer.setCarryWalk(t, 0.0, 5.2);
+    // -----------------------------------------------------------------------
+    // 4. ZONE C (16.4-30.4s): Carrying Jar Attached to Hands → Refusal Debate!
+    // -----------------------------------------------------------------------
+    if (t < 20.3) {
+      // Buyer strides purposefully holding Gold Jar ATTACHED to chestPropGroup (Ref 1!)
+      const walkU = THREE.MathUtils.clamp((t - 16.5) / 3.4, 0, 1);
+      courtBuyer.root.position.x = THREE.MathUtils.lerp(-2.85, -1.05, walkU);
+      carryJar.group.visible = true;
+      courtTableJar.group.visible = false;
+
+      courtBuyer.setExpression('smugCalm');
+      if (walkU < 0.96) {
+        courtBuyer.setCarryStride(t, 0.0, 7.2);
       } else {
         courtBuyer.setHandOver(t, 0.0);
       }
+      courtSeller.setExpression('neutral');
       courtSeller.setIdle(t, 0.6);
-      courtJar.group.position.x = THREE.MathUtils.lerp(-1.95, 0.0, walkU);
-      courtJar.group.position.y = walkU < 0.95 ? 0.92 : 0.68;
     } else if (t < 24.3) {
-      courtBuyer.root.position.x = -1.18;
+      // Buyer places jar on table and explains earnestly
+      carryJar.group.visible = false;
+      courtTableJar.group.visible = true;
+      courtBuyer.root.position.x = -1.08;
+      courtBuyer.setExpression('talking');
       courtBuyer.setExplain(t, 0.0);
-      courtSeller.setInspectLean(t, 0.4);
-      courtJar.group.position.set(0.18, 0.68, 0.2);
-    } else {
-      courtBuyer.root.position.x = -1.18;
-      courtBuyer.setShrug(t, 0.2);
-      courtSeller.setThrowHandsUp(t, 0.8);
-      courtJar.group.position.set(-0.16 + Math.sin(t * 3.2) * 0.1, 0.68, 0.2);
-    }
-    courtLamp.update(t);
 
-    // 5. Zone D (Wise Arbiter's Pavilion + 3-Step 1-by-1 Simulation)
+      courtSeller.root.position.x = 1.15;
+      courtSeller.setExpression('shocked');
+      courtSeller.setInspectLean(t, 0.2);
+      courtTableJar.group.position.set(0.22, 0.56, 0.2);
+    } else {
+      // Seller recoils with sweatPanic & shakes head pushing jar back! (Ref 3!)
+      carryJar.group.visible = false;
+      courtTableJar.group.visible = true;
+      courtBuyer.root.position.x = -1.15;
+      courtBuyer.setExpression('worried');
+      courtBuyer.setShrug(t, 0.2);
+
+      courtSeller.root.position.x = 1.24;
+      courtSeller.setExpression('sweatPanic');
+      courtSeller.setRefusePush(t, 0.4);
+      courtTableJar.group.position.set(-0.2 + Math.sin(t * 3.8) * 0.08, 0.56, 0.2);
+    }
+
+    // -----------------------------------------------------------------------
+    // 5. ZONE D (30.4-51.4s): Arbiter's Raftered Pavilion + Active Q&A + 3 Steps
+    // -----------------------------------------------------------------------
     const showKids = t >= 38.7;
     son.root.visible = showKids;
     daughter.root.visible = showKids;
+    handCharityPouch.visible = false;
 
     if (t < 34.8) {
-      arbiter.setIdle(t, 0.2);
-      pavBuyer.setExplain(t, 0.0);
-      pavSeller.setExplain(t, 1.4);
-    } else if (t < 38.7) {
-      arbiter.setExpression('talking');
-      arbiter.setExplain(t, 0.0);
-      pavBuyer.setIdle(t, 0.5);
-      pavSeller.setIdle(t, 1.2);
-    } else if (t < 43.4) {
+      // Both men pleading earnestly to the Wise Arbiter
       arbiter.setExpression('focused');
+      arbiter.setIdle(t, 0.2);
+      pavBuyer.setExpression('talking');
+      pavBuyer.setTalk(t, 0.0);
+      pavSeller.setExpression('sweatPanic');
+      pavSeller.setRefusePush(t, 1.2);
+    } else if (t < 38.7) {
+      // Arbiter asks "Apakah kalian memiliki anak?" -> both men freeze in surprise!
+      arbiter.setExpression('smugCalm');
+      arbiter.setAskQuestion(t, 0.0);
+      pavBuyer.setExpression('confused');
+      pavBuyer.setInspectLean(t, 0.3);
+      pavSeller.setExpression('confused');
+      pavSeller.setInspectLean(t, 1.1);
+    } else if (t < 43.4) {
+      // Answering proudly & pointing to Son (left) and Daughter (right)
+      arbiter.setExpression('happySmile');
       arbiter.setIdle(t, 0.0);
+      pavBuyer.setExpression('happySmile');
       pavBuyer.setPoint(t, -1, 0.2);
+      pavSeller.setExpression('happySmile');
       pavSeller.setPoint(t, 1, 1.0);
+
       const kidPop = springOut(t, 38.8, 0.45);
       son.root.scale.setScalar(0.82 * Math.max(0.01, kidPop));
       daughter.root.scale.setScalar(0.8 * Math.max(0.01, kidPop));
       son.setIdle(t, 0.4);
       daughter.setIdle(t, 1.5);
-      son.root.position.set(-2.15, 0.16, 0.85);
-      daughter.root.position.set(2.15, 0.16, 0.85);
+      son.root.position.set(-2.05, 0.14, 0.95);
+      daughter.root.position.set(2.05, 0.14, 0.95);
     } else if (t < 46.6) {
-      // Step 1: Nikahkan anak mereka! Son & Daughter step together under golden wedding arch
+      // Step 1: Nikahkan anak mereka!
+      arbiter.setExpression('happySmile');
       arbiter.setExplain(t, 0.4);
       const marryU = THREE.MathUtils.clamp((t - 43.5) / 1.4, 0, 1);
       const archPop = springOut(t, 43.8, 0.5);
       weddingArch.scale.setScalar(Math.max(0.001, archPop));
-      son.root.position.set(THREE.MathUtils.lerp(-2.15, -0.52, marryU), 0.16, THREE.MathUtils.lerp(0.85, 1.35, marryU));
-      daughter.root.position.set(THREE.MathUtils.lerp(2.15, 0.52, marryU), 0.16, THREE.MathUtils.lerp(0.85, 1.35, marryU));
+      son.root.position.set(THREE.MathUtils.lerp(-2.05, -0.5, marryU), 0.14, THREE.MathUtils.lerp(0.95, 1.35, marryU));
+      daughter.root.position.set(THREE.MathUtils.lerp(2.05, 0.5, marryU), 0.14, THREE.MathUtils.lerp(0.95, 1.35, marryU));
       son.root.rotation.y = 0.5;
       daughter.root.rotation.y = -0.5;
       son.setHandOver(t, 0.2);
@@ -1172,40 +1521,36 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
     } else if (t < 49.1) {
       // Step 2: Gunakan emas untuk kebutuhan mereka
       weddingArch.scale.setScalar(1.0);
-      son.root.position.set(-0.55, 0.16, 1.35);
-      daughter.root.position.set(0.55, 0.16, 1.35);
+      son.root.position.set(-0.52, 0.14, 1.35);
+      daughter.root.position.set(0.52, 0.14, 1.35);
       son.setIdle(t, 0.3);
       daughter.setIdle(t, 1.2);
       arbiter.setPoint(t, 1, 0.0);
-      const jarGlowBob = Math.sin(t * 4.0) * 0.05;
-      pavJar.group.position.set(0, 0.72 + jarGlowBob, 0.65);
+      pavJar.group.position.set(0, 0.72 + Math.sin(t * 4.5) * 0.05, 0.65);
     } else {
-      // Step 3: Sedekahkan sebagian darinya!
+      // Step 3: Sedekahkan sebagiannya! Pouch ATTACHED to pavSeller.rightHandGroup!
       weddingArch.scale.setScalar(1.0);
-      pavJar.group.position.set(0, 0.68, 0.35);
-      const giveU = THREE.MathUtils.clamp((t - 49.2) / 1.2, 0, 1);
-      charityPouch.visible = true;
-      charityPouch.position.set(
-        THREE.MathUtils.lerp(1.45, 2.25, giveU),
-        0.92 + Math.sin(giveU * Math.PI) * 0.18,
-        1.52
-      );
-      pavSeller.root.position.set(1.55, 0.16, 1.35);
-      pavSeller.root.rotation.y = 1.1;
+      pavJar.group.position.set(0, 0.66, 0.35);
+      handCharityPouch.visible = true;
+      pavSeller.root.position.set(1.58, 0.14, 1.38);
+      pavSeller.root.rotation.y = 1.18;
+      pavSeller.setExpression('happySmile');
       pavSeller.setHandOver(t, 0.0);
-      villager.setHandOver(t, 1.0);
+      villager.setHandOver(t, 1.2);
       arbiter.setExplain(t, 0.6);
     }
 
-    // 6. Zone E (Golden Climax & Outro)
+    // -----------------------------------------------------------------------
+    // 6. ZONE E (51.4-65.5s): Moonlit Campfire Plaza Outro
+    // -----------------------------------------------------------------------
     outroBuyer.setIdle(t, 0.0);
     outroSeller.setIdle(t, 1.2);
     outroArbiter.setIdle(t, 2.1);
     outroSon.setIdle(t, 0.8);
     outroDaughter.setIdle(t, 1.9);
-    heroJar.coinsGroup.rotation.y = t * 0.65;
+    heroJar.coinsGroup.rotation.y = t * 0.7;
     if (heroJar.light) {
-      heroJar.light.intensity = 2.2 + Math.sin(t * 4.5) * 0.35;
+      heroJar.light.intensity = 2.8 + Math.sin(t * 4.5) * 0.45;
     }
 
     // Rising golden sparkle motes
