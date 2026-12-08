@@ -568,7 +568,7 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
     new THREE.SphereGeometry(4.2, 24, 24),
     new THREE.MeshBasicMaterial({ color: 0xfff8dc, fog: false })
   );
-  moonMesh.position.set(-14, 26, -68);
+  moonMesh.position.set(-22, 18, -68);
   scene.add(moonMesh);
 
   // Distant Mountain Ridge Ring (Ref 1 & 2 horizon depth)
@@ -654,12 +654,12 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
 
   const greedyA = new BeanCharacter({ armor: 'enemyBrown', headgear: 'hairCap', expression: 'angryGreedy' });
   greedyA.root.position.set(-0.78, 0, 0.15);
-  greedyA.root.rotation.y = Math.PI / 2;
+  greedyA.root.rotation.y = Math.PI * 0.28;
   zoneGreedy.add(greedyA.root);
 
   const greedyB = new BeanCharacter({ armor: 'peasantBrown', headgear: 'hairCap', expression: 'sweatPanic' });
   greedyB.root.position.set(0.78, 0, 0.15);
-  greedyB.root.rotation.y = -Math.PI / 2;
+  greedyB.root.rotation.y = -Math.PI * 0.28;
   zoneGreedy.add(greedyB.root);
 
   const greedyHouse = createSandstoneHouse(5.2, 4.2, 3.6, 0xc9ab82);
@@ -687,12 +687,12 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
 
   const twistBuyer = new BeanCharacter({ armor: 'byzantineBlue', headgear: 'turban', expression: 'smugCalm' });
   twistBuyer.root.position.set(-1.12, 0, 0.15);
-  twistBuyer.root.rotation.y = Math.PI / 2 - 0.12;
+  twistBuyer.root.rotation.y = Math.PI * 0.26;
   zoneTwist.add(twistBuyer.root);
 
   const twistSeller = new BeanCharacter({ armor: 'enemyGreen', headgear: 'turban', expression: 'sweatPanic' });
   twistSeller.root.position.set(1.12, 0, 0.15);
-  twistSeller.root.rotation.y = -Math.PI / 2 + 0.12;
+  twistSeller.root.rotation.y = -Math.PI * 0.26;
   zoneTwist.add(twistSeller.root);
 
   const twistHouse = createSandstoneHouse(5.8, 4.5, 3.8, 0xd4b68c);
@@ -834,14 +834,14 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
 
   const courtSeller = new BeanCharacter({ armor: 'enemyGreen', headgear: 'turban', expression: 'neutral' });
   courtSeller.root.position.set(1.15, 0, 0.25);
-  courtSeller.root.rotation.y = -Math.PI / 2 + 0.1;
+  courtSeller.root.rotation.y = -Math.PI * 0.26;
   zoneCourtyard.add(courtSeller.root);
 
   // =========================================================================
-  // ZONE D (x = -13, z = 12): ARBITER'S RAFTERED PAVILION INTERIOR (REF 3!)
+  // ZONE D (x = -22, z = 12): ARBITER'S RAFTERED PAVILION INTERIOR (REF 3!)
   // =========================================================================
   const zoneArbiter = new THREE.Group();
-  zoneArbiter.position.set(-13, 0, 12);
+  zoneArbiter.position.set(-22, 0, 12);
   scene.add(zoneArbiter);
 
   // Wooden floor planks + Ornate Crimson-Gold Medallion Carpet (Ref 3!)
@@ -1050,7 +1050,7 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
     [0, 1.15, 0.1],
     [13.15, 0.65, -1.75],
     [0, 1.25, 11.2],
-    [-13, 1.25, 12.35],
+    [-22, 1.25, 12.35],
     [0, 1.45, 23],
   ];
   for (const [cx, cy, cz] of sparkleCenters) {
@@ -1099,27 +1099,27 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
   scene.add(bSellerRefuse);
 
   const bArbiterAsk = createSpeechBubbleSprite('APAKAH KALIAN', 'MEMILIKI ANAK?', '#B45309', 'center');
-  bArbiterAsk.position.set(-13.0, 2.22, 11.15);
+  bArbiterAsk.position.set(-22.0, 2.22, 11.15);
   scene.add(bArbiterAsk);
 
   const bHasSon = createSpeechBubbleSprite('AKU PUNYA', 'ANAK LAKI-LAKI!', '#1D4ED8', 'left');
-  bHasSon.position.set(-13.38, 2.55, 12.45);
+  bHasSon.position.set(-22.38, 2.55, 12.45);
   scene.add(bHasSon);
 
   const bHasDaughter = createSpeechBubbleSprite('AKU PUNYA', 'ANAK PEREMPUAN!', '#15803D', 'right');
-  bHasDaughter.position.set(-12.62, 2.02, 12.45);
+  bHasDaughter.position.set(-21.62, 2.02, 12.45);
   scene.add(bHasDaughter);
 
   const bSol1 = createSpeechBubbleSprite('1. NIKAHKAN', 'ANAK KALIAN!', '#B45309', 'center');
-  bSol1.position.set(-13.0, 2.22, 12.95);
+  bSol1.position.set(-22.0, 2.22, 12.95);
   scene.add(bSol1);
 
   const bSol2 = createSpeechBubbleSprite('2. GUNAKAN EMAS', 'UNTUK MEREKA', '#15803D', 'center');
-  bSol2.position.set(-13.0, 2.22, 12.45);
+  bSol2.position.set(-22.0, 2.22, 12.45);
   scene.add(bSol2);
 
   const bSol3 = createSpeechBubbleSprite('3. SEDEKAHKAN', 'SEBAGIANNYA!', '#B91C1C', 'right');
-  bSol3.position.set(-11.2, 2.15, 13.55);
+  bSol3.position.set(-20.2, 2.15, 13.55);
   scene.add(bSol3);
 
   const speechCues: SpeechBubbleCue[] = [
@@ -1176,10 +1176,10 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
       start: 12.4,
       end: 16.4,
       transDur: 0.62,
-      posStart: [12.35, 1.95, 2.65],
-      posEnd: [12.6, 1.85, 2.45],
-      lookStart: [12.85, 0.88, -1.75],
-      lookEnd: [12.88, 0.88, -1.75],
+      posStart: [12.55, 2.05, 3.35],
+      posEnd: [12.7, 1.95, 3.15],
+      lookStart: [12.75, 0.92, -1.75],
+      lookEnd: [12.75, 0.92, -1.75],
     },
     // Beat 5 (16.4-20.5s): Tracking Buyer striding along dusk grass path hugging the Gold Jar!
     {
@@ -1218,60 +1218,60 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
       end: 34.7,
       transDur: 0.82,
       arcLiftY: 1.2,
-      posStart: [-13.0, 2.15, 17.9],
-      posEnd: [-13.0, 2.05, 17.5],
-      lookStart: [-13.0, 1.25, 11.8],
-      lookEnd: [-13.0, 1.25, 11.8],
+      posStart: [-22.0, 2.15, 17.9],
+      posEnd: [-22.0, 2.05, 17.5],
+      lookStart: [-22.0, 1.25, 11.8],
+      lookEnd: [-22.0, 1.25, 11.8],
     },
     // Beat 9 (34.7-38.7s): Arbiter leans forward asking "Apakah kalian memiliki anak?"
     {
       start: 34.7,
       end: 38.7,
       transDur: 0.6,
-      posStart: [-13.0, 1.92, 16.1],
-      posEnd: [-13.0, 1.88, 15.8],
-      lookStart: [-13.0, 1.26, 11.15],
-      lookEnd: [-13.0, 1.26, 11.15],
+      posStart: [-22.0, 1.92, 16.1],
+      posEnd: [-22.0, 1.88, 15.8],
+      lookStart: [-22.0, 1.26, 11.15],
+      lookEnd: [-22.0, 1.26, 11.15],
     },
     // Beat 10 (38.7-43.4s): Wide pavilion framing Son (left) & Daughter (right)
     {
       start: 38.7,
       end: 43.4,
       transDur: 0.62,
-      posStart: [-13.0, 2.15, 18.6],
-      posEnd: [-13.0, 2.12, 18.4],
-      lookStart: [-13.0, 1.2, 12.45],
-      lookEnd: [-13.0, 1.2, 12.45],
+      posStart: [-22.0, 2.15, 18.6],
+      posEnd: [-22.0, 2.12, 18.4],
+      lookStart: [-22.0, 1.2, 12.45],
+      lookEnd: [-22.0, 1.2, 12.45],
     },
     // Beat 11 (43.4-46.6s): Solution Step 1 — Nikahkan anak mereka
     {
       start: 43.4,
       end: 46.6,
       transDur: 0.58,
-      posStart: [-13.0, 1.95, 17.5],
-      posEnd: [-13.0, 1.92, 17.3],
-      lookStart: [-13.0, 1.2, 13.1],
-      lookEnd: [-13.0, 1.2, 13.1],
+      posStart: [-22.0, 1.95, 17.5],
+      posEnd: [-22.0, 1.92, 17.3],
+      lookStart: [-22.0, 1.2, 13.1],
+      lookEnd: [-22.0, 1.2, 13.1],
     },
     // Beat 12 (46.6-49.1s): Solution Step 2 — Gunakan emas untuk kebutuhan mereka
     {
       start: 46.6,
       end: 49.1,
       transDur: 0.56,
-      posStart: [-13.0, 1.9, 16.8],
-      posEnd: [-13.0, 1.86, 16.5],
-      lookStart: [-13.0, 1.15, 12.35],
-      lookEnd: [-13.0, 1.15, 12.35],
+      posStart: [-22.0, 1.9, 16.8],
+      posEnd: [-22.0, 1.86, 16.5],
+      lookStart: [-22.0, 1.15, 12.35],
+      lookEnd: [-22.0, 1.15, 12.35],
     },
     // Beat 13 (49.1-51.4s): Solution Step 3 — Sedekahkan sebagiannya (pouch attached to hand!)
     {
       start: 49.1,
       end: 51.4,
       transDur: 0.56,
-      posStart: [-11.0, 1.95, 17.4],
-      posEnd: [-10.9, 1.92, 17.2],
-      lookStart: [-11.15, 1.15, 13.45],
-      lookEnd: [-11.15, 1.15, 13.45],
+      posStart: [-20.0, 1.95, 17.4],
+      posEnd: [-19.9, 1.92, 17.2],
+      lookStart: [-20.15, 1.15, 13.45],
+      lookEnd: [-20.15, 1.15, 13.45],
     },
     // Beat 14 (51.4-58.0s): Moonlit Campfire Plaza — Two honest men & glowing jar
     {
@@ -1414,7 +1414,8 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
       dugJar.coinsGroup.rotation.y = t * 1.2;
 
       const recoilU = THREE.MathUtils.clamp((t - 14.5) / 0.35, 0, 1);
-      landBuyer.root.position.set(THREE.MathUtils.lerp(-0.68, -1.16, recoilU), 0.14, 0.38);
+      landBuyer.root.position.set(THREE.MathUtils.lerp(-0.68, -0.82, recoilU), 0.14, 0.38);
+      landBuyer.root.rotation.y = THREE.MathUtils.lerp(Math.PI / 2 - 0.12, Math.PI * 0.24, recoilU);
       landBuyer.setExpression('shocked');
       landBuyer.setShockRecoil(t, 0.0);
     }
@@ -1442,6 +1443,7 @@ export function buildGoldJarWorld(camera: THREE.PerspectiveCamera): SceneControl
       carryJar.group.visible = false;
       courtTableJar.group.visible = true;
       courtBuyer.root.position.x = -1.08;
+      courtBuyer.root.rotation.y = Math.PI * 0.28;
       courtBuyer.setExpression('talking');
       courtBuyer.setExplain(t, 0.0);
 
